@@ -347,6 +347,42 @@ describe('RazorpayPaymentService signature checks', () => {
     });
   });
 
+  it('releases a created Razorpay attempt after two minutes without marking fees paid', async () => {
+    const prisma = {
+      razorpayOrder: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'checkout-1',
+          orderId: 'order-1',
+          status: 'CREATED',
+          paymentId: null,
+          paymentStatus: null,
+        }),
+      },
+    };
+    const paymentService = new RazorpayPaymentService(
+      prisma as never,
+      {} as FeesService,
+    );
+    paymentService['fetchOrderPayments'] = vi.fn().mockResolvedValue({
+      count: 1,
+      items: [
+        {
+          id: 'pay-created',
+          order_id: 'order-1',
+          status: 'created',
+          captured: false,
+          created_at: Math.floor((Date.now() - 2 * 60 * 1000 - 1000) / 1000),
+        },
+      ],
+    });
+    await expect(paymentService.reconcileOrder('order-1')).resolves.toMatchObject({
+      status: 'CREATED',
+      paymentStatus: 'abandoned',
+      attemptCount: 1,
+      payments: [],
+    });
+  });
+
   it('reports an applied captured payment alongside a separate pending order', async () => {
     const prisma = {
       razorpayOrder: {

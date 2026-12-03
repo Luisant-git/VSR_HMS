@@ -44,6 +44,7 @@ export default function StudentPortal() {
   const [paymentCheckRequired, setPaymentCheckRequired] = useState(false);
   const [paymentStatusNotice, setPaymentStatusNotice] = useState('');
   const [checkingPaymentStatus, setCheckingPaymentStatus] = useState(false);
+  const checkPreviousPaymentRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     setDocumentTitle(BRAND_NAME);
@@ -56,6 +57,14 @@ export default function StudentPortal() {
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (!unconfirmedPaymentOrderId) return;
+    const timer = setTimeout(() => {
+      void checkPreviousPaymentRef.current?.();
+    }, 2 * 60 * 1000);
+    return () => clearTimeout(timer);
+  }, [unconfirmedPaymentOrderId]);
 
   const showPaymentReceipt = (
     payments: any[],
@@ -162,7 +171,7 @@ export default function StudentPortal() {
             setPaymentCheckRequired(true);
             paymentNeedsCheck = true;
             setPaymentStatusNotice(
-              'Your payment is still being confirmed. Do not pay again until its status is checked.',
+              'Please wait up to 2 minutes while we check your payment status. You can try again if Razorpay confirms it was not completed.',
             );
           } else {
             sessionStorage.removeItem(orderStorageKey);
@@ -399,7 +408,7 @@ export default function StudentPortal() {
         setUnconfirmedPaymentOrderId(result.pendingOrderId);
         setPaymentCheckRequired(true);
         setPaymentStatusNotice(
-          'Payment is not confirmed yet. Do not pay again; check again shortly.',
+          'Please wait up to 2 minutes while we check your payment status. You can try again if Razorpay confirms it was not completed.',
         );
       } else {
         sessionStorage.removeItem(
@@ -424,6 +433,7 @@ export default function StudentPortal() {
       setCheckingPaymentStatus(false);
     }
   };
+  checkPreviousPaymentRef.current = checkPreviousPayment;
 
 
   // Current-month dues and the net historical outstanding (original invoices

@@ -16,6 +16,8 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { CreateRazorpayOrderDto } from './dto/create-razorpay-order.dto';
 import { VerifyRazorpayPaymentDto } from './dto/verify-razorpay-payment.dto';
 
+const PAYMENT_ATTEMPT_STALE_AFTER_MS = 2 * 60 * 1000;
+
 type StoredFeeItem = { feeId: string; months: number; billingMonth?: string };
 type GatewayOrderRequest = {
   amount: number;
@@ -362,13 +364,18 @@ export class RazorpayPaymentService {
     );
     if (!capturedPayment) {
       const attemptCount = gatewayPayments.items?.length ?? gatewayPayments.count ?? 0;
+      const staleUnfinishedAttempt =
+        latestPayment?.status === 'created' &&
+        Number.isFinite(latestPayment.created_at) &&
+        Date.now() - latestPayment.created_at * 1000 >=
+          PAYMENT_ATTEMPT_STALE_AFTER_MS;
       return {
         duplicate: false,
         orderId,
         paymentId: null,
         status: order.status,
         paymentStatus:
-          attemptCount === 0
+          attemptCount === 0 || staleUnfinishedAttempt
             ? 'abandoned'
             : (latestPayment?.status || order.paymentStatus || 'pending'),
         attemptCount,
