@@ -1,0 +1,42 @@
+{
+  "executedAt": "2026-12-03T13:31:07.915Z",
+  "billingMonth": "2026-11",
+  "feeType": "rent",
+  "reason": "November 2026 rent fine waived (already confirmed)",
+  "students": [
+    {
+      "studentId": "f935486f-6f6a-4077-a379-e56ae690c3f7",
+      "regNo": "HST-2026-065",
+      "name": "VIJITHYA.M",
+      "status": "In",
+      "billingMonth": "2026-11",
+      "feeType": "rent",
+      "reason": "November 2026 rent fine waived (already confirmed)",
+      "activeFineRowsToDelete": []
+    },
+    {
+      "studentId": "a185c612-a4bb-4ce7-bcaf-09eefbfa772e",
+      "regNo": "14",
+      "name": "sumaiya begum.M",
+      "status": "In",
+      "billingMonth": "2026-11",
+      "feeType": "rent",
+      "reason": "November 2026 rent fine waived (already confirmed)",
+      "activeFineRowsToDelete": []
+    },
+    {
+      "studentId": "5613dd10-8683-4d63-b9b3-4eadb4861401",
+      "regNo": "HST-2026-042",
+      "name": "S.Prabhavathi",
+      "status": "In",
+      "billingMonth": "2026-11",
+      "feeType": "rent",
+      "reason": "November 2026 rent fine waived (already confirmed)",
+      "activeFineRowsToDelete": []
+    }
+  ],
+  "result": {
+    "savedWaivers": 3,
+    "deletedFineRows": 0
+  }
+}
