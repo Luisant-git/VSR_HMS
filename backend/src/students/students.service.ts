@@ -523,13 +523,14 @@ export class StudentsService {
     const take = hasPagination ? limit : undefined;
 
     const where: any = {};
-    if (params?.search) {
-      const q = params.search.trim();
+    const q = params?.search ? params.search.trim().replace(/\s+/g, ' ') : '';
+    if (q) {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
         { regNo: { contains: q, mode: 'insensitive' } },
         { manualRegsiName: { contains: q, mode: 'insensitive' } },
         { mobileNo: { contains: q, mode: 'insensitive' } },
+        { fatherMobileNo: { contains: q, mode: 'insensitive' } },
         { roomNo: { contains: q, mode: 'insensitive' } },
         { educationalQua: { contains: q, mode: 'insensitive' } },
         { fatherName: { contains: q, mode: 'insensitive' } }

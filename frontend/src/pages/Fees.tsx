@@ -536,16 +536,16 @@ const Fees = () => {
       if (new Date(fee.createdAt) > endOfDay) match = false;
     }
 
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (q) {
       match = match && (
         formatInvoiceNumber(fee).toLowerCase().includes(q) ||
         fee.transactionType.toLowerCase().includes(q) ||
-        (fee.student?.name || '').toLowerCase().includes(q) ||
-        (fee.student?.manualRegsiName || fee.student?.regNo || '').toLowerCase().includes(q) ||
-        (fee.student?.mobileNo || '').toLowerCase().includes(q) ||
-        (fee.student?.fatherMobileNo || '').toLowerCase().includes(q) ||
-        (fee.referenceNumber || '').toLowerCase().includes(q) ||
+        (fee.student?.name || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(q) ||
+        (fee.student?.manualRegsiName || fee.student?.regNo || '').trim().toLowerCase().includes(q) ||
+        (fee.student?.mobileNo || '').trim().toLowerCase().includes(q) ||
+        (fee.student?.fatherMobileNo || '').trim().toLowerCase().includes(q) ||
+        (fee.referenceNumber || '').trim().toLowerCase().includes(q) ||
         (fee.id || '').toLowerCase().includes(q)
       );
     }
@@ -811,13 +811,15 @@ const Fees = () => {
         billingMonthFilter.value !== 'ALL' &&
         !invoices.some((invoice: any) => resolveFeeBillingMonth(invoice) === billingMonthFilter.value)
       ) return;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (q) {
         const matches = (
           (firstInvoice ? formatInvoiceNumber(firstInvoice).toLowerCase().includes(q) : false) ||
-          (studentObj?.name || '').toLowerCase().includes(q) ||
-          (studentObj?.manualRegsiName || studentObj?.regNo || '').toLowerCase().includes(q) ||
-          (studentObj?.roomNo || '').toLowerCase().includes(q)
+          (studentObj?.name || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(q) ||
+          (studentObj?.manualRegsiName || studentObj?.regNo || '').trim().toLowerCase().includes(q) ||
+          (studentObj?.mobileNo || '').trim().toLowerCase().includes(q) ||
+          (studentObj?.fatherMobileNo || '').trim().toLowerCase().includes(q) ||
+          (studentObj?.roomNo || '').trim().toLowerCase().includes(q)
         );
         if (!matches) return;
       }

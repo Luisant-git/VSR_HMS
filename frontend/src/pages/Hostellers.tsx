@@ -152,7 +152,7 @@ const Hostellers = () => {
     const params = {
       page,
       limit,
-      search: searchQuery,
+      search: searchQuery.trim(),
       roomFilter: roomFilter !== '-- All Rooms --' ? roomFilter : undefined,
       blockFilter: blockFilter !== 'All Blocks' ? blockFilter : undefined,
       fromDate: fromDate || undefined,
@@ -534,7 +534,7 @@ const Hostellers = () => {
       // Same filters as the table, but without page/limit so every matching
       // student is exported instead of only the visible page.
       const params = {
-        search: searchQuery,
+        search: searchQuery.trim(),
         roomFilter: roomFilter !== '-- All Rooms --' ? roomFilter : undefined,
         blockFilter: blockFilter !== 'All Blocks' ? blockFilter : undefined,
         fromDate: fromDate || undefined,
