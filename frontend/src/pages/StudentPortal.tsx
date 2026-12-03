@@ -941,6 +941,13 @@ export default function StudentPortal() {
           outstandingPaid={outstandingSummary.paid}
           onClose={() => setFeesToPay([])}
           onSuccess={handlePaymentSuccess}
+          onOnlinePaymentPending={(orderId) => {
+            setUnconfirmedPaymentOrderId(orderId);
+            setPaymentCheckRequired(true);
+            setPaymentStatusNotice(
+              'Payment is being confirmed with Razorpay. Do not pay again; click "Check Payment Status" below if it does not update automatically.',
+            );
+          }}
           isStudentMode={true}
         />
       )}

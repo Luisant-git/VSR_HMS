@@ -117,6 +117,17 @@ const Fees = () => {
 
   const fetchFees = () => {
     setError(null);
+    void FeesAPI.reconcilePendingRazorpayOrders()
+      .then((res) => {
+        if (res?.applied > 0) {
+          return FeesAPI.findAll().then((fresh) => {
+            setFees(fresh);
+          });
+        }
+      })
+      .catch(() => {
+        // Non-blocking: cron also reconciles pending Razorpay orders
+      });
     return FeesAPI.findAll().then(data => {
       setFees(data);
       return data as any[];

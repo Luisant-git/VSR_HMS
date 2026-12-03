@@ -274,4 +274,17 @@ export const FeesAPI = {
     }
     return res.json();
   },
+
+  async reconcilePendingRazorpayOrders(force = false) {
+    const res = await fetch(`${API_URL}/fees/razorpay/reconcile-pending`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force }),
+    });
+    if (!res.ok) {
+      const error = await res.json();
+      throw new Error(error.message || 'Failed to sync pending online payments');
+    }
+    return res.json();
+  },
 };

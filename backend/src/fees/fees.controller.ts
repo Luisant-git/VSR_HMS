@@ -74,6 +74,11 @@ export class FeesController {
     return this.razorpayPaymentService.reconcileStudentOrders(dto.studentId);
   }
 
+  @Post('razorpay/reconcile-pending')
+  reconcilePendingRazorpayOrders(@Body() body?: { force?: boolean }) {
+    return this.razorpayPaymentService.reconcilePendingOrders(Boolean(body?.force));
+  }
+
   @Post('razorpay/webhook')
   razorpayWebhook(
     @RawBody() rawBody: Buffer | undefined,

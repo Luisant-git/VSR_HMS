@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { createHmac } from 'crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FeesService } from './fees.service';
 import { RazorpayPaymentService } from './razorpay-payment.service';
@@ -420,5 +421,103 @@ describe('RazorpayPaymentService signature checks', () => {
       pendingOrderId: 'order-pending',
       refundRequired: false,
     });
+  });
+
+  it('reconciles pending CREATED orders and respects cooldown unless forced', async () => {
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_id';
+    process.env.RAZORPAY_KEY_SECRET = 'test-secret';
+
+    const prisma = {
+      razorpayOrder: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ orderId: 'order-1' }, { orderId: 'order-2' }]),
+      },
+    };
+    const paymentService = new RazorpayPaymentService(
+      prisma as never,
+      {} as FeesService,
+      {} as never,
+    );
+    paymentService.reconcileOrder = vi
+      .fn()
+      .mockResolvedValueOnce({
+        duplicate: false,
+        orderId: 'order-1',
+        paymentId: 'pay-1',
+        payments: [{ id: 'fee-1', status: 'COMPLETED' }],
+      })
+      .mockRejectedValueOnce(new Error('temporary gateway error'));
+
+    const first = await paymentService.reconcilePendingOrders(false);
+    expect(first).toEqual({
+      skipped: false,
+      checked: 2,
+      applied: 1,
+      refundRequired: 0,
+      failed: 1,
+    });
+
+    const throttled = await paymentService.reconcilePendingOrders(false);
+    expect(throttled).toMatchObject({ skipped: true, reason: 'cooldown' });
+
+    paymentService.reconcileOrder = vi.fn().mockResolvedValue({
+      duplicate: false,
+      orderId: 'order-1',
+      paymentId: null,
+      status: 'CREATED',
+      paymentStatus: 'abandoned',
+      payments: [],
+    });
+    const forced = await paymentService.reconcilePendingOrders(true);
+    expect(forced).toMatchObject({ skipped: false, checked: 2, applied: 0 });
+  });
+
+  it('processes order.paid webhooks through the same verified capture path', async () => {
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'test-webhook-secret';
+    const payload = {
+      event: 'order.paid',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay-order-paid',
+            order_id: 'order-paid-1',
+          },
+        },
+      },
+    };
+    const rawBody = Buffer.from(JSON.stringify(payload));
+    const signature = createHmac('sha256', 'test-webhook-secret')
+      .update(rawBody)
+      .digest('hex');
+
+    const paymentService = new RazorpayPaymentService(
+      {} as never,
+      {} as FeesService,
+      {} as never,
+    );
+    const verifyProviderPayment = vi.fn().mockResolvedValue('upi');
+    const applyCapturedPayment = vi.fn().mockResolvedValue({
+      duplicate: false,
+      orderId: 'order-paid-1',
+      paymentId: 'pay-order-paid',
+      payments: [],
+    });
+    paymentService['verifyProviderPayment'] = verifyProviderPayment;
+    paymentService['applyCapturedPayment'] = applyCapturedPayment;
+
+    await expect(
+      paymentService.handleWebhook(rawBody, signature, payload),
+    ).resolves.toEqual({ received: true });
+    expect(verifyProviderPayment).toHaveBeenCalledWith(
+      'order-paid-1',
+      'pay-order-paid',
+    );
+    expect(applyCapturedPayment).toHaveBeenCalledWith(
+      'order-paid-1',
+      'pay-order-paid',
+      'captured',
+      'upi',
+    );
   });
 });

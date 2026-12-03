@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { Cron } from '@nestjs/schedule';
 // @ts-ignore
 import Razorpay = require('razorpay');
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -17,6 +18,9 @@ import { CreateRazorpayOrderDto } from './dto/create-razorpay-order.dto';
 import { VerifyRazorpayPaymentDto } from './dto/verify-razorpay-payment.dto';
 
 const PAYMENT_ATTEMPT_STALE_AFTER_MS = 2 * 60 * 1000;
+const PENDING_RECONCILE_COOLDOWN_MS = 30 * 1000;
+const PENDING_RECONCILE_MIN_AGE_MS = 20 * 1000;
+const PENDING_RECONCILE_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 type StoredFeeItem = { feeId: string; months: number; billingMonth?: string };
 type GatewayOrderRequest = {
@@ -39,6 +43,8 @@ const roundMoney = (value: number) => Math.round(value * 100) / 100;
 @Injectable()
 export class RazorpayPaymentService {
   private readonly logger = new Logger(RazorpayPaymentService.name);
+  private isReconcilingPending = false;
+  private lastPendingReconcileAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -437,6 +443,115 @@ export class RazorpayPaymentService {
     return { paymentApplied, pendingOrderId, refundRequired };
   }
 
+  /**
+   * Periodically checks recent CREATED Razorpay orders against Razorpay's API
+   * so payments captured after the browser closed (e.g. UPI intent) or when
+   * webhooks are unavailable are still reconciled automatically.
+   */
+  @Cron('*/2 * * * *')
+  async handlePendingReconciliationCron() {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+      return;
+    }
+    await this.reconcilePendingOrders(false);
+  }
+
+  async reconcilePendingOrders(force = false) {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+      return {
+        skipped: true,
+        reason: 'not_configured',
+        checked: 0,
+        applied: 0,
+        refundRequired: 0,
+        failed: 0,
+      };
+    }
+    if (this.isReconcilingPending) {
+      return {
+        skipped: true,
+        reason: 'in_progress',
+        checked: 0,
+        applied: 0,
+        refundRequired: 0,
+        failed: 0,
+      };
+    }
+    const now = Date.now();
+    if (!force && now - this.lastPendingReconcileAt < PENDING_RECONCILE_COOLDOWN_MS) {
+      return {
+        skipped: true,
+        reason: 'cooldown',
+        checked: 0,
+        applied: 0,
+        refundRequired: 0,
+        failed: 0,
+      };
+    }
+
+    this.isReconcilingPending = true;
+    this.lastPendingReconcileAt = now;
+    try {
+      const orders = await this.prisma.razorpayOrder.findMany({
+        where: {
+          status: 'CREATED',
+          orderId: { not: null },
+          createdAt: {
+            gte: new Date(now - PENDING_RECONCILE_LOOKBACK_MS),
+            lte: new Date(now - PENDING_RECONCILE_MIN_AGE_MS),
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: { orderId: true },
+      });
+
+      let checked = 0;
+      let applied = 0;
+      let refundRequired = 0;
+      let failed = 0;
+
+      for (const order of orders) {
+        if (!order.orderId) continue;
+        checked += 1;
+        try {
+          const result = await this.reconcileOrder(order.orderId);
+          if (result.refundRequired) {
+            refundRequired += 1;
+          } else if (
+            ('status' in result && result.status === 'PAID') ||
+            (result.payments?.length ?? 0) > 0
+          ) {
+            applied += 1;
+          }
+        } catch (error) {
+          failed += 1;
+          this.logger.warn(
+            `Pending Razorpay order ${order.orderId} reconciliation failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+
+      if (applied > 0 || refundRequired > 0) {
+        this.logger.log(
+          `Reconciled pending Razorpay orders: checked=${checked}, applied=${applied}, refundRequired=${refundRequired}, failed=${failed}`,
+        );
+      }
+
+      return {
+        skipped: false,
+        checked,
+        applied,
+        refundRequired,
+        failed,
+      };
+    } finally {
+      this.isReconcilingPending = false;
+    }
+  }
+
   async handleWebhook(
     rawBody: Buffer | undefined,
     signature: string | undefined,
@@ -473,7 +588,7 @@ export class RazorpayPaymentService {
       });
       return { received: true };
     }
-    if (event !== 'payment.captured') {
+    if (event !== 'payment.captured' && event !== 'order.paid') {
       return { received: true, ignored: true };
     }
 
@@ -565,7 +680,7 @@ export class RazorpayPaymentService {
     payments: Array<Prisma.FeeTransactionGetPayload<{}>>;
   }> {
     try {
-      return await this.prisma.$transaction(
+      const txResult = await this.prisma.$transaction(
         async (tx) => {
           const order = await tx.razorpayOrder.findUnique({
             where: { orderId },
@@ -808,6 +923,7 @@ export class RazorpayPaymentService {
                 paymentId,
                 paymentStatus,
                 paymentMethod,
+                paidDate,
               );
             paidItems.push(...outstandingResult.payments);
           }
@@ -829,63 +945,34 @@ export class RazorpayPaymentService {
             },
           });
 
-          // Zero-click automated WhatsApp receipt dispatch for online payment
-          this.prisma.student
-            .findUnique({
-              where: { id: order.studentId },
-              select: {
-                name: true,
-                regNo: true,
-                manualRegsiName: true,
-                roomNo: true,
-                mobileNo: true,
-                fatherMobileNo: true,
-              },
-            })
-            .then((student) => {
-              if (student) {
-                const phone = student.mobileNo || student.fatherMobileNo;
-                if (phone) {
-                  const totalPaid = (order.amountPaise || 0) / 100;
-                  this.whatsapp
-                    .sendFeeReceipt(phone, {
-                      studentName: student.name,
-                      regNo: student.manualRegsiName || student.regNo,
-                      roomNo: student.roomNo || undefined,
-                      refNo: paymentId,
-                      amount: totalPaid,
-                      paymentMode: 'RAZORPAY ONLINE',
-                      receiptDate: new Date().toLocaleDateString('en-GB'),
-                      items: paidItems.map((p: any) => {
-                        const rawDesc = String(p.description || '');
-                        const baseDesc = rawDesc.split('|')[0]?.trim() || p.transactionType || 'Fee';
-                        const itemAmt = Number(p.amount || 0);
-                        const mMatch = rawDesc.match(/Paid for (\d+) Months\s*(?:\(([^)]+)\))?/i);
-                        let desc = baseDesc;
-                        if (mMatch) {
-                          const cnt = parseInt(mMatch[1], 10);
-                          const period = mMatch[2] ? ` (${mMatch[2]})` : '';
-                          const perMonth = cnt > 0 ? Math.round((itemAmt / cnt) * 100) / 100 : 0;
-                          const rate = perMonth > 0 ? ` (@ Rs. ${perMonth.toLocaleString('en-IN', { minimumFractionDigits: 2 })}/month)` : '';
-                          desc = `${baseDesc}\nPaid for ${cnt} Months${period}${rate}`;
-                        }
-                        return {
-                          description: desc,
-                          type: p.transactionType || 'Fee',
-                          amount: itemAmt,
-                        };
-                      }),
-                    })
-                    .catch((err) => console.error('Automated WhatsApp dispatch error:', err));
-                }
-              }
-            })
-            .catch(() => { });
-
-          return { duplicate: false, orderId, paymentId, payments: paidItems };
+          return {
+            duplicate: false,
+            orderId,
+            paymentId,
+            payments: paidItems,
+            _notify: {
+              studentId: order.studentId,
+              amountPaise: order.amountPaise,
+              paidDate,
+            },
+          };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
+
+      if (!txResult.duplicate && !txResult.refundRequired && '_notify' in txResult && txResult._notify) {
+        const { studentId, amountPaise, paidDate } = txResult._notify;
+        this.dispatchOnlinePaymentReceipt(
+          studentId,
+          paymentId,
+          amountPaise,
+          paidDate,
+          txResult.payments,
+        );
+      }
+
+      const { _notify: _, ...response } = txResult as typeof txResult & { _notify?: unknown };
+      return response;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2034' && attempt < 3) {
         return this.applyCapturedPayment(
@@ -928,6 +1015,82 @@ export class RazorpayPaymentService {
       }
       throw error;
     }
+  }
+
+  private dispatchOnlinePaymentReceipt(
+    studentId: string,
+    paymentId: string,
+    amountPaise: number,
+    paidDate: Date,
+    paidItems: any[],
+  ) {
+    if (!this.prisma.student?.findUnique || !this.whatsapp?.sendFeeReceipt) {
+      return;
+    }
+    this.prisma.student
+      .findUnique({
+        where: { id: studentId },
+        select: {
+          name: true,
+          regNo: true,
+          manualRegsiName: true,
+          roomNo: true,
+          mobileNo: true,
+          fatherMobileNo: true,
+        },
+      })
+      .then((student) => {
+        if (!student) return;
+        const phone = student.mobileNo || student.fatherMobileNo;
+        if (!phone) return;
+        const totalPaid =
+          (amountPaise || 0) / 100 ||
+          paidItems.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const invoiceNo = paidItems.find((p) => p.invoiceNumber)?.invoiceNumber;
+        this.whatsapp
+          .sendFeeReceipt(phone, {
+            studentName: student.name,
+            regNo: student.manualRegsiName || student.regNo,
+            roomNo: student.roomNo || undefined,
+            invoiceNo,
+            refNo: paymentId,
+            amount: totalPaid,
+            paymentMode: 'RAZORPAY ONLINE',
+            receiptDate: paidDate.toLocaleDateString('en-GB'),
+            items: paidItems.map((p: any) => {
+              const rawDesc = String(p.description || '');
+              const baseDesc =
+                rawDesc.split('|')[0]?.trim() || p.transactionType || 'Fee';
+              const itemAmt = Number(p.amount || 0);
+              const mMatch = rawDesc.match(
+                /Paid for (\d+) Months\s*(?:\(([^)]+)\))?/i,
+              );
+              let desc = baseDesc;
+              if (mMatch) {
+                const cnt = parseInt(mMatch[1], 10);
+                const period = mMatch[2] ? ` (${mMatch[2]})` : '';
+                const perMonth =
+                  cnt > 0 ? Math.round((itemAmt / cnt) * 100) / 100 : 0;
+                const rate =
+                  perMonth > 0
+                    ? ` (@ Rs. ${perMonth.toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}/month)`
+                    : '';
+                desc = `${baseDesc}\nPaid for ${cnt} Months${period}${rate}`;
+              }
+              return {
+                description: desc,
+                type: p.transactionType || 'Fee',
+                amount: itemAmt,
+              };
+            }),
+          })
+          .catch((err) =>
+            console.error('Automated WhatsApp dispatch error:', err),
+          );
+      })
+      .catch(() => {});
   }
 
   private buildPaidDescription(
