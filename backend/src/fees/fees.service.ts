@@ -523,7 +523,9 @@ export class FeesService {
     // Keep the sequence counter ahead of every number already stored so a new
     // receipt can never reuse an existing number.
     const maxSerial = rows.reduce((max, row) => {
-      const match = /^INV-\d{4}-(\d{3})$/.exec(String((row as any).invoiceNumber || '').trim());
+      // The serial is zero-padded to at least 3 digits, but it keeps growing
+      // past 999 (e.g. INV-2026-1860). Do not cap it at 3 digits.
+      const match = /^INV-\d{4}-(\d+)$/.exec(String((row as any).invoiceNumber || '').trim());
       return match ? Math.max(max, Number(match[1])) : max;
     }, 0);
     const counterRow = await this.prisma.invoiceCounter.findUnique({
@@ -619,13 +621,17 @@ export class FeesService {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
   }
 
-  /** New numbers look like INV-2026-001 (year + 3-digit sequence). */
+  /**
+   * New numbers look like INV-2026-001 (year + sequence). The sequence is
+   * zero-padded to at least 3 digits, but naturally becomes 4+ digits once it
+   * crosses 999 (e.g. INV-2026-1860), so the pattern must allow any length.
+   */
   private formatInvoiceNumber(date: Date, serial: number) {
     return `INV-${date.getFullYear()}-${String(serial).padStart(3, '0')}`;
   }
 
   private isSequentialInvoiceNumber(value?: string | null) {
-    return /^INV-\d{4}-\d{3}$/.test(String(value || '').trim());
+    return /^INV-\d{4}-\d{3,}$/.test(String(value || '').trim());
   }
 
   private async allocateInvoiceNumber(
@@ -900,7 +906,9 @@ export class FeesService {
         key: 'rent',
         label: 'Rent',
         rate: Number(fineMaster?.rentFine) || 0,
-        types: ['RENT', 'ADVANCE'],
+        // Only real rent rows accrue rent fine. ADVANCE is a one-off security
+        // deposit, so it must never be treated as an unpaid rent month.
+        types: ['RENT'],
       },
       { key: 'mess', label: 'Mess', rate: Number(fineMaster?.messFine) || 0, types: ['MESS'] },
       { key: 'eb', label: 'EB', rate: Number(fineMaster?.ebFine) || 0, types: ['EB_BILL'] },
@@ -963,9 +971,25 @@ export class FeesService {
       // fee gets its own due date in its own billing month; counting starts
       // the day after that due date and accrues continuously at 1x daily rate
       // (no doubling), tracked separately month by month.
-      const feesOfType = allTransactions.filter((item: any) =>
-        config.types.includes(String(item.transactionType || '').toUpperCase()),
-      );
+      const feesOfType = allTransactions.filter((item: any) => {
+        if (
+          !config.types.includes(
+            String(item.transactionType || '').toUpperCase(),
+          )
+        ) {
+          return false;
+        }
+        // Completed rows are only a fine basis when they carry a real billing
+        // month or due date (a genuine generated invoice). Imported/settled
+        // rows have neither, so their month is just the import date and must
+        // not invent a retroactive fine for a month that was already paid.
+        const completed =
+          String(item.status || '').toUpperCase() === 'COMPLETED';
+        const hasSchedule = Boolean(
+          String(item.billingMonth || '').trim() || item.dueDate,
+        );
+        return !completed || hasSchedule;
+      });
       const basisFees = pendingParents.length > 0 ? pendingParents : feesOfType;
       const basis = {
         collegeDueDate: student.college?.dueDate,

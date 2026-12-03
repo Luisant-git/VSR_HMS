@@ -347,6 +347,91 @@ describe('FeesService - outstanding payment ledger', () => {
         vi.useRealTimers();
       }
     });
+
+    it('does not charge rent fine on a pending ADVANCE security deposit', async () => {
+      const asOf = new Date(2026, 11, 3);
+      asOf.setHours(0, 0, 0, 0);
+
+      const prisma = {
+        student: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'student-1',
+            college: {
+              dueDate: new Date('2000-01-05T00:00:00.000Z'),
+              billingCycle: 'PREPAID',
+              fineMaster: { rentFine: 50, messFine: 0, ebFine: 10 },
+            },
+            transactions: [
+              {
+                id: 'advance-1',
+                transactionType: 'ADVANCE',
+                status: 'PENDING',
+                amount: 10000,
+                description: 'Security Deposit (Imported)',
+                createdAt: new Date('2026-10-02T11:32:44.594Z'),
+              },
+            ],
+          }),
+        },
+        feeTransaction: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+
+      const service = new FeesService(prisma as any);
+      vi.useFakeTimers();
+      vi.setSystemTime(asOf);
+      try {
+        const quote = await service.previewFine('student-1', '2026-12-03');
+
+        expect(quote.amount).toBe(0);
+        expect(quote.fines.find((item) => item.key === 'rent')).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not invent a retroactive fine on an imported completed rent row', async () => {
+      const asOf = new Date(2026, 11, 3);
+      asOf.setHours(0, 0, 0, 0);
+
+      const prisma = {
+        student: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'student-1',
+            college: {
+              dueDate: new Date('2000-01-05T00:00:00.000Z'),
+              billingCycle: 'PREPAID',
+              fineMaster: { rentFine: 50, messFine: 0, ebFine: 10 },
+            },
+            transactions: [
+              {
+                id: 'imported-rent',
+                transactionType: 'RENT',
+                status: 'COMPLETED',
+                amount: 4500,
+                description: 'Month 1 Room Rent (Imported)',
+                billingMonth: null,
+                dueDate: null,
+                paidDate: new Date('2026-10-31T08:33:10.244Z'),
+                createdAt: new Date('2026-10-02T07:52:13.283Z'),
+              },
+            ],
+          }),
+        },
+        feeTransaction: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+
+      const service = new FeesService(prisma as any);
+      vi.useFakeTimers();
+      vi.setSystemTime(asOf);
+      try {
+        const quote = await service.previewFine('student-1', '2026-12-03');
+
+        expect(quote.amount).toBe(0);
+        expect(quote.fines.find((item) => item.key === 'rent')).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('FeesService - fee trash', () => {
@@ -537,10 +622,41 @@ describe('FeesService - outstanding payment ledger', () => {
     );
 
     expect(nextNumbers).toEqual([
-      'INV-2026-10-001',
-      'INV-2026-10-002',
-      'INV-2026-10-003',
+      'INV-2026-001',
+      'INV-2026-002',
+      'INV-2026-003',
     ]);
+  });
+
+  it('keeps 4-digit serial invoice numbers (sequence past 999) stable', async () => {
+    const row: any = makeRow({
+      id: 'receipt-1860',
+      amount: 6500,
+      status: 'COMPLETED',
+      transactionType: 'RENT',
+      paidDate: new Date('2026-12-02T12:55:23.769Z'),
+    });
+    row.studentId = 'student-dharshana';
+    row.invoiceNumber = 'INV-2026-1860';
+
+    const prisma = {
+      invoiceCounter: {
+        findUnique: vi.fn().mockResolvedValue({ period: 'INVOICE_SEQUENCE', value: 1930 }),
+        upsert: vi.fn(),
+      },
+      feeTransaction: {
+        updateMany: vi.fn(),
+      },
+    };
+    const invoiceService = new FeesService(prisma as any);
+
+    await (invoiceService as any).ensureInvoiceNumbers([row]);
+
+    expect((invoiceService as any).isSequentialInvoiceNumber('INV-2026-1860')).toBe(true);
+    expect((invoiceService as any).isSequentialInvoiceNumber('INV-2026-001')).toBe(true);
+    expect((invoiceService as any).isSequentialInvoiceNumber('INV-2026-10-001')).toBe(false);
+    expect(prisma.feeTransaction.updateMany).not.toHaveBeenCalled();
+    expect(row.invoiceNumber).toBe('INV-2026-1860');
   });
 
   it('does not count or accept outstanding mess-fee invoices for payment', async () => {

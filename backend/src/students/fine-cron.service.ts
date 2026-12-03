@@ -104,7 +104,9 @@ export class FineCronService {
         key: 'rent',
         label: 'Rent',
         rate: rates.rent,
-        matches: (type) => type === 'RENT' || type === 'ADVANCE',
+        // Only real rent rows accrue rent fine. ADVANCE is a one-off security
+        // deposit, so it must never be treated as an unpaid rent month.
+        matches: (type) => type === 'RENT',
       },
       { key: 'mess', label: 'Mess', rate: rates.mess, matches: (type) => type === 'MESS' },
       { key: 'eb', label: 'EB', rate: rates.eb, matches: (type) => type === 'EB_BILL' },
@@ -160,6 +162,14 @@ export class FineCronService {
 
       const parents = feeRows
         .filter((t: any) => config.matches(String(t.transactionType || '').toUpperCase()))
+        .filter((t: any) => {
+          // Completed rows only count when they carry a real billing month or
+          // due date (a genuine invoice). Imported/settled rows have neither,
+          // so they must not create a retroactive fine.
+          const completed = String(t.status || '').toUpperCase() === 'COMPLETED';
+          const hasSchedule = Boolean(String(t.billingMonth || '').trim() || t.dueDate);
+          return !completed || hasSchedule;
+        })
         .map((t: any) => ({ ...t, fineThrough: fineThroughByFee.get(t) ?? null }));
       if (parents.length === 0) continue;
 
