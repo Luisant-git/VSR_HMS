@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma.service';
 import { getFinePeriods, resolveFineThrough } from '../common/fine-due-date';
+import { buildFineWaiverSet, isFinePeriodWaived } from '../common/fine-waiver';
 import {
   FineKey,
   roundMoney,
@@ -65,6 +66,7 @@ export class FineCronService {
           transactions: {
             where: { status: { in: ['PENDING', 'COMPLETED'] }, deletedAt: null },
           },
+          fineWaivers: { select: { billingMonth: true, feeType: true } },
         },
       });
 
@@ -93,6 +95,26 @@ export class FineCronService {
     const completedLateFines = transactions.filter(
       (t: any) => t.status === 'COMPLETED' && isLateFine(t),
     );
+
+    const waivedPeriods = buildFineWaiverSet(student.fineWaivers);
+    const waivedPendingIds = pending
+      .filter(isLateFine)
+      .filter((t: any) => {
+        const key = fineKeyFromDescription(t.description);
+        const month = String(t.billingMonth || '').trim();
+        return Boolean(key && month && isFinePeriodWaived(waivedPeriods, key, month));
+      })
+      .map((t: any) => t.id);
+
+    if (waivedPendingIds.length > 0) {
+      await this.prisma.feeTransaction.deleteMany({
+        where: { id: { in: waivedPendingIds } },
+      });
+      pending = pending.filter((t: any) => !waivedPendingIds.includes(t.id));
+      this.logger.log(
+        `Removed ${waivedPendingIds.length} waived fine row(s) for student ${student.regNo}`,
+      );
+    }
 
     const configs: Array<{
       key: FineKey;
@@ -180,7 +202,11 @@ export class FineCronService {
           billingCycle: college?.billingCycle,
         },
         today,
-      ).filter((p) => p.days > 0);
+      ).filter(
+        (p) =>
+          p.days > 0 &&
+          !isFinePeriodWaived(waivedPeriods, config.key, p.billingMonth),
+      );
       if (periods.length === 0) continue;
 
       const entries: MonthlyFineInfo[] = periods.map((period) => {

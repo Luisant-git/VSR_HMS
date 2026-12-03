@@ -9,6 +9,7 @@ import {
   resolveFineThrough,
   sumFineDays,
 } from '../common/fine-due-date';
+import { buildFineWaiverSet, isFinePeriodWaived } from '../common/fine-waiver';
 import { CreateFeeDto } from './dto/create-fee.dto';
 import { UpdateFeeDto } from './dto/update-fee.dto';
 import { PayOutstandingDto } from './dto/pay-outstanding.dto';
@@ -809,6 +810,7 @@ export class FeesService {
     const cleanStudentId = studentId?.trim();
     const studentInclude = {
       college: { include: { fineMaster: true } },
+      fineWaivers: { select: { billingMonth: true, feeType: true } },
       // Include paid fees too so we can tell a genuinely owed fine (parent
       // fee was paid, fine still pending) from an orphan fine left over for
       // a fee this student never had.
@@ -830,6 +832,8 @@ export class FeesService {
           include: studentInclude,
         });
     if (!student) throw new NotFoundException('Student not found.');
+
+    const waivedFinePeriods = buildFineWaiverSet(student.fineWaivers);
 
     const collegeDueDate = student.college?.dueDate
       ? startOfDay(new Date(student.college.dueDate))
@@ -995,8 +999,10 @@ export class FeesService {
         collegeDueDate: student.college?.dueDate,
         billingCycle: student.college?.billingCycle,
       };
-      const asOfPeriods = getFinePeriods(withFineThrough(basisFees), basis, asOfDate);
-      const currentPeriods = getFinePeriods(withFineThrough(basisFees), basis, today);
+      const asOfPeriods = getFinePeriods(withFineThrough(basisFees), basis, asOfDate)
+        .filter((period) => !isFinePeriodWaived(waivedFinePeriods, config.key, period.billingMonth));
+      const currentPeriods = getFinePeriods(withFineThrough(basisFees), basis, today)
+        .filter((period) => !isFinePeriodWaived(waivedFinePeriods, config.key, period.billingMonth));
       if (asOfPeriods.length === 0 && currentPeriods.length === 0) continue;
 
       const mergedMap = new Map<
@@ -1128,7 +1134,12 @@ export class FeesService {
         createdAt: true,
       },
       orderBy: { createdAt: 'asc' },
-    });
+    }).then((rows) =>
+      rows.filter((row) => {
+        const key = fineKeyFromDescription(row.description);
+        return !key || !isFinePeriodWaived(waivedFinePeriods, key, row.billingMonth);
+      }),
+    );
 
     // Legacy databases may have no Fine Master rates and no typed fine rows.
     // Fall back to the rate stored in the pending fine description, still

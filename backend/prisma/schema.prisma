@@ -130,6 +130,7 @@ model Student {
   room         Room?            @relation(fields: [roomNo], references: [id])
   gateLogs     GateLog[]
   transactions FeeTransaction[]
+  fineWaivers  FineWaiver[]
   razorpayOrders RazorpayOrder[]
   clearance    ClearanceRecord?
   outpasses    Outpass[]
@@ -199,6 +200,22 @@ model FeeTransaction {
   @@index([razorpayPaymentId])
   @@index([studentId, billingMonth, transactionType])
   @@index([deletedAt])
+}
+
+// Per-student, per-month fine exemptions. A waiver suppresses the live fine
+// calculation and stops the nightly cron from creating a stored fine row.
+model FineWaiver {
+  id           String   @id @default(uuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  billingMonth String // YYYY-MM (the fee's billing month, not the due month)
+  feeType      String // "rent", "mess", "eb"
+  reason       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, billingMonth, feeType])
+  @@index([billingMonth])
 }
 
 model RazorpayOrder {
