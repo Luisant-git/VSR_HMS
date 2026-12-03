@@ -46,6 +46,130 @@ export class RazorpayPaymentService {
     private readonly whatsapp: WhatsappService,
   ) { }
 
+  async findDeveloperLogs(filters: {
+    status?: string;
+    fromDate?: Date;
+    toDate?: Date;
+    page: number;
+    limit: number;
+  }) {
+    const timedOutBefore = new Date(Date.now() - PAYMENT_ATTEMPT_STALE_AFTER_MS);
+    const where: Prisma.RazorpayOrderWhereInput = {};
+
+    if (filters.fromDate || filters.toDate) {
+      where.createdAt = {
+        ...(filters.fromDate ? { gte: filters.fromDate } : {}),
+        ...(filters.toDate ? { lt: filters.toDate } : {}),
+      };
+    }
+
+    switch (filters.status) {
+      case 'CREATED':
+        where.status = { in: ['CREATING', 'CREATED'] };
+        where.AND = [{
+          NOT: {
+            status: 'CREATED',
+            createdAt: { lt: timedOutBefore },
+            OR: [
+              { paymentStatus: null },
+              { paymentStatus: { in: ['created', 'pending'] } },
+            ],
+          },
+        }];
+        break;
+      case 'CAPTURED':
+        where.OR = [{ status: 'PAID' }, { paymentStatus: 'captured' }];
+        break;
+      case 'REFUNDED':
+        where.OR = [{ status: 'REFUNDED' }, { paymentStatus: 'refunded' }];
+        break;
+      case 'FAILED':
+        where.OR = [
+          { status: 'FAILED' },
+          { paymentStatus: { in: ['failed', 'ORDER_CREATION_FAILED'] } },
+        ];
+        break;
+      case 'TIMED_OUT':
+        where.status = 'CREATED';
+        where.createdAt = {
+          ...(filters.fromDate ? { gte: filters.fromDate } : {}),
+          lt: filters.toDate && filters.toDate < timedOutBefore
+            ? filters.toDate
+            : timedOutBefore,
+        };
+        where.OR = [
+          { paymentStatus: null },
+          { paymentStatus: { in: ['created', 'pending'] } },
+        ];
+        break;
+      default:
+        break;
+    }
+
+    const [total, orders] = await this.prisma.$transaction([
+      this.prisma.razorpayOrder.count({ where }),
+      this.prisma.razorpayOrder.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (filters.page - 1) * filters.limit,
+        take: filters.limit,
+        include: {
+          student: {
+            select: {
+              id: true,
+              name: true,
+              regNo: true,
+              mobileNo: true,
+              emailId: true,
+              roomNo: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      items: orders.map((order) => {
+        let status = order.status;
+        if (order.status === 'PAID' || order.paymentStatus === 'captured') {
+          status = 'CAPTURED';
+        } else if (order.status === 'REFUNDED' || order.paymentStatus === 'refunded') {
+          status = 'REFUNDED';
+        } else if (
+          order.status === 'FAILED' ||
+          ['failed', 'ORDER_CREATION_FAILED'].includes(order.paymentStatus || '')
+        ) {
+          status = 'FAILED';
+        } else if (
+          order.status === 'CREATED' &&
+          order.createdAt < timedOutBefore &&
+          (!order.paymentStatus || ['created', 'pending'].includes(order.paymentStatus))
+        ) {
+          status = 'TIMED_OUT';
+        } else if (order.status === 'CREATING' || order.status === 'CREATED') {
+          status = 'CREATED';
+        }
+
+        return {
+          id: order.id,
+          createdAt: order.createdAt,
+          amount: order.amountPaise / 100,
+          currency: order.currency,
+          status,
+          paymentStatus: order.paymentStatus,
+          orderId: order.orderId,
+          paymentId: order.paymentId,
+          paymentMethod: order.paymentMethod,
+          student: order.student,
+        };
+      }),
+      total,
+      page: filters.page,
+      limit: filters.limit,
+      totalPages: Math.ceil(total / filters.limit),
+    };
+  }
+
   async createOrder(dto: CreateRazorpayOrderDto) {
     const feeItems = this.normalizeFeeItems(dto.feeItems || []);
     const outstandingAmount = roundMoney(Number(dto.outstandingAmount || 0));

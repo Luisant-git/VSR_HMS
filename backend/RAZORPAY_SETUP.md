@@ -73,6 +73,15 @@ is marked `REFUND_REQUIRED` for manual hostel-office reconciliation. Do not ask
 the student to retry that captured payment; check the Razorpay Dashboard and
 settle or refund it before resolving the fee ledger.
 
+## Developer payment logs
+
+Developer accounts can open **Developer → Razorpay Payment Logs** to review
+online payment attempts. The page supports status and date-range filters and
+shows the created time, amount, order/payment IDs, payment method, and student
+contact details. An unfinished order older than the checkout timeout is shown
+as **Payment timed out**; this status is inferred from the saved order and is
+not a provider-confirmed failure.
+
 ## Test checklist
 
 1. Use only `rzp_test_` credentials and a non-production test database first.

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Headers, RawBody, Query, Req, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Headers, RawBody, Query, Req, UseGuards, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { FeesService } from './fees.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RazorpayPaymentService } from './razorpay-payment.service';
@@ -93,6 +93,62 @@ export class FeesController {
   findTrash(@Req() req: any) {
     this.assertDeveloper(req);
     return this.feesService.findTrash();
+  }
+
+  @Get('razorpay/logs')
+  @UseGuards(JwtAuthGuard)
+  findRazorpayLogs(
+    @Req() req: any,
+    @Query('status') status?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    this.assertDeveloper(req);
+
+    const allowedStatuses = ['CREATED', 'CAPTURED', 'REFUNDED', 'FAILED', 'TIMED_OUT'];
+    if (status && status !== 'ALL' && !allowedStatuses.includes(status)) {
+      throw new BadRequestException('Invalid Razorpay payment status filter.');
+    }
+
+    const parseDate = (value: string | undefined, field: string) => {
+      if (!value) return undefined;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        throw new BadRequestException(`${field} must be a date in YYYY-MM-DD format.`);
+      }
+      const date = new Date(`${value}T00:00:00.000Z`);
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        throw new BadRequestException(`${field} is not a valid date.`);
+      }
+      return date;
+    };
+
+    const startDate = parseDate(fromDate, 'fromDate');
+    const endDate = parseDate(toDate, 'toDate');
+    if (startDate && endDate && startDate > endDate) {
+      throw new BadRequestException('fromDate must be on or before toDate.');
+    }
+
+    const pageNumber = Number(page);
+    const pageSize = Number(limit);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new BadRequestException('page must be a positive integer.');
+    }
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new BadRequestException('limit must be an integer between 1 and 100.');
+    }
+
+    const endExclusive = endDate
+      ? new Date(endDate.getTime() + 24 * 60 * 60 * 1000)
+      : undefined;
+    return this.razorpayPaymentService.findDeveloperLogs({
+      status: status === 'ALL' ? undefined : status,
+      fromDate: startDate,
+      toDate: endExclusive,
+      page: pageNumber,
+      limit: pageSize,
+    });
   }
 
   @Post('trash')

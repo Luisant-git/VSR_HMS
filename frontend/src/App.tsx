@@ -24,6 +24,7 @@ import MenuPermission from './pages/MenuPermission';
 import UserManagement from './pages/UserManagement';
 import StudentPortal from './pages/StudentPortal';
 import DeveloperSettings from './pages/DeveloperSettings';
+import RazorpayLogs from './pages/RazorpayLogs';
 import RoleMaster from './pages/RoleMaster';
 import StudentAdmissionForm from './pages/StudentAdmissionForm';
 import MessDeductionMaster from './pages/MessDeductionMaster';
@@ -58,6 +59,22 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   if (!token) {
     return <Navigate to="/login" replace />;
   }
+  return <>{children}</>;
+};
+
+const isDeveloperToken = (token: string) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.role === 'DEVELOPER';
+  } catch {
+    return false;
+  }
+};
+
+const DeveloperRoute = ({ children }: { children: React.ReactNode }) => {
+  const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+  if (!token) return <Navigate to="/login" replace />;
+  if (!isDeveloperToken(token)) return <Navigate to="/" replace />;
   return <>{children}</>;
 };
 
@@ -129,6 +146,7 @@ function App() {
           <Route path="developer">
             <Route path="settings" element={<DeveloperSettings />} />
             <Route path="role-master" element={<RoleMaster />} />
+            <Route path="razorpay-logs" element={<DeveloperRoute><RazorpayLogs /></DeveloperRoute>} />
           </Route>
           <Route path="staff" element={<StaffMaster />} />
           <Route path="staff/attendance" element={<StaffAttendance />} />

@@ -137,6 +137,7 @@ const NAV_SECTIONS: NavSection[] = [
     children: [
       { label: 'System Truncate', to: '/developer/settings', role: 'DEVELOPER' },
       { label: 'Role Master', to: '/developer/role-master', role: 'DEVELOPER' },
+      { label: 'Razorpay Payment Logs', to: '/developer/razorpay-logs', role: 'DEVELOPER' },
       { label: 'User Management', to: '/settings/user-management', role: 'DEVELOPER' },
       { label: 'Menu Permission', to: '/settings/menu-permission', role: 'DEVELOPER' },
     ],
