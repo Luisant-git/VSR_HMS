@@ -789,7 +789,7 @@ const Fees = () => {
       const studentObj = firstInvoice?.student || fees.find(f => getStudentKey(f) === studentKey)?.student;
 
       // Apply active filters
-      if (filter === 'PAID' || filter === 'MULTI_MONTH_RENT') return;
+      if (filter === 'PAID' || filter === 'MULTI_MONTH_RENT' || paymentMethodFilter.value !== 'ALL') return;
       const studentDisplayId =
         studentObj?.manualRegsiName || studentObj?.regNo || studentKey;
       if (
@@ -933,7 +933,7 @@ const Fees = () => {
         : result;
 
     return finalResult;
-  }, [filteredFees, outstandingTotals, outstandingInvoicesByStudent, billingMonthFilter, collegeCategoryFilter, filter]);
+  }, [filteredFees, outstandingTotals, outstandingInvoicesByStudent, billingMonthFilter, collegeCategoryFilter, paymentMethodFilter, filter]);
 
   // Single ledger for all three cards and the reconciliation breakdown. It is
   // built from transactions (not grouped display rows) so every invoice amount
@@ -1809,12 +1809,12 @@ const Fees = () => {
                         {!fee.isImportedAdvanceOnly && <div>₹{fee.rent.toLocaleString('en-IN')}</div>}
                         {(() => {
                           const rentFee = fee.feesList?.find((x: any) => (x.transactionType || '').toUpperCase().includes('RENT'));
-                          const match = rentFee?.description?.match(/Paid for \d+ Months \(([^)]+)\)/);
-                          if (match) {
-                            const parts = match[1].split('-');
+                          const match = rentFee?.description?.match(/Paid for (\d+) Months? \(([^)]+)\)/i);
+                          if (match && Number(match[1]) > 1) {
+                            const parts = match[2].split('-');
                             return <div className="fees-note" title={`Paid till ${parts[parts.length - 1].trim()}`}>Paid till {parts[parts.length - 1].trim()}</div>;
                           }
-                          if (fee.student?.rentPaidUntil) {
+                          if (fee.isImportedAdvanceOnly && fee.student?.rentPaidUntil) {
                             const d = new Date(fee.student.rentPaidUntil);
                             if (!Number.isNaN(d.getTime())) {
                               const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
