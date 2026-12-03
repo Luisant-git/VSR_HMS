@@ -95,6 +95,7 @@ const Fees = () => {
   const [collegeCategoryFilter, setCollegeCategoryFilter] = useState<any>({ value: 'ALL', label: '-- All Categories --' });
   const [roomFilter, setRoomFilter] = useState<any>({ value: 'ALL', label: '-- All Rooms --' });
   const [billingMonthFilter, setBillingMonthFilter] = useState<any>({ value: 'ALL', label: '-- All Billing Months --' });
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<any>({ value: 'ALL', label: '-- All Payment Methods --' });
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
@@ -426,6 +427,27 @@ const Fees = () => {
     ];
   }, [fees]);
 
+  const paymentMethodOptions = useMemo(() => {
+    const methods = Array.from(
+      new Set(
+        fees
+          .map((fee) => String(fee.paymentMode || '').trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    ).sort();
+    return [
+      { value: 'ALL', label: '-- All Payment Methods --' },
+      ...methods.map((method) => ({
+        value: method,
+        label: method
+          .toLowerCase()
+          .split(/[_\s]+/)
+          .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+          .join(' '),
+      })),
+    ];
+  }, [fees]);
+
   const filteredFees = useMemo(() => fees.filter(fee => {
     // Hide old settled receipts/invoices. Cycle-relevant pending dues for both
     // PREPAID and POSTPAID must remain visible even when generated earlier.
@@ -489,6 +511,11 @@ const Fees = () => {
 
     if (billingMonthFilter.value !== 'ALL' && feeMonth !== billingMonthFilter.value) match = false;
 
+    if (
+      paymentMethodFilter.value !== 'ALL' &&
+      String(fee.paymentMode || '').trim().toUpperCase() !== paymentMethodFilter.value
+    ) match = false;
+
     if (fromDate) {
       if (new Date(fee.createdAt) < new Date(fromDate)) match = false;
     }
@@ -520,6 +547,7 @@ const Fees = () => {
     collegeCategoryFilter,
     roomFilter,
     billingMonthFilter,
+    paymentMethodFilter,
     fromDate,
     toDate,
     searchQuery,
@@ -965,6 +993,7 @@ const Fees = () => {
     collegeCategoryFilter.value !== 'ALL' ||
     roomFilter.value !== 'ALL' ||
     billingMonthFilter.value !== 'ALL' ||
+    paymentMethodFilter.value !== 'ALL' ||
     filter !== 'ALL' ||
     fromDate !== '' ||
     toDate !== '' ||
@@ -976,6 +1005,7 @@ const Fees = () => {
     setCollegeCategoryFilter({ value: 'ALL', label: '-- All Categories --' });
     setRoomFilter({ value: 'ALL', label: '-- All Rooms --' });
     setBillingMonthFilter({ value: 'ALL', label: '-- All Billing Months --' });
+    setPaymentMethodFilter({ value: 'ALL', label: '-- All Payment Methods --' });
     setFilter('ALL');
     setFromDate('');
     setToDate('');
@@ -1481,6 +1511,15 @@ const Fees = () => {
           styles={selectStyles}
           placeholder="Billing month..."
           isSearchable={true}
+        />
+
+        <Select
+          options={paymentMethodOptions}
+          value={paymentMethodFilter}
+          onChange={(val) => { setPaymentMethodFilter(val || { value: 'ALL', label: '-- All Payment Methods --' }); setPage(1); }}
+          styles={selectStyles}
+          placeholder="Payment method..."
+          isSearchable={false}
         />
 
         <Select
