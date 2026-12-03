@@ -939,13 +939,13 @@ const Hostellers = () => {
                           ₹{Number(h.currentPendingAmount || 0).toLocaleString('en-IN')}
                         </span>
                       </td>
-                      <td title={`Total Outstanding: ₹${h.pendingFeesAmount} (Click to view details)`}>
+                      <td title={`Old Outstanding: ₹${h.outstandingRemaining} (Total Due: ₹${h.pendingFeesAmount} — Click to view details)`}>
                         <button
                           type="button"
                           onClick={() => setOutstandingStudent(h)}
-                          className={`hostellers-outstanding-btn ${h.pendingFeesAmount > 0 ? 'is-due' : ''}`}
+                          className={`hostellers-outstanding-btn ${h.outstandingRemaining > 0 ? 'is-due' : ''}`}
                         >
-                          <span>₹{Number(h.pendingFeesAmount || 0).toLocaleString('en-IN')}</span>
+                          <span>₹{Number(h.outstandingRemaining || 0).toLocaleString('en-IN')}</span>
                           <Eye size={12} />
                         </button>
                       </td>
