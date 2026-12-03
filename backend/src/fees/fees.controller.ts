@@ -109,8 +109,14 @@ export class FeesController {
     @Query('toDate') toDate?: string,
     @Query('page') page = '1',
     @Query('limit') limit = '20',
+    @Query('studentSearch') studentSearch?: string,
   ) {
     this.assertDeveloper(req);
+
+    const normalizedStudentSearch = studentSearch?.trim();
+    if (normalizedStudentSearch && normalizedStudentSearch.length > 100) {
+      throw new BadRequestException('Student search must be 100 characters or fewer.');
+    }
 
     const allowedStatuses = ['CREATED', 'CAPTURED', 'REFUNDED', 'FAILED', 'TIMED_OUT'];
     if (status && status !== 'ALL' && !allowedStatuses.includes(status)) {
@@ -153,6 +159,7 @@ export class FeesController {
       toDate: endExclusive,
       page: pageNumber,
       limit: pageSize,
+      studentSearch: normalizedStudentSearch || undefined,
     });
   }
 

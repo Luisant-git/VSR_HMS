@@ -5,6 +5,7 @@ export const DeveloperAPI = {
     status: string;
     fromDate: string;
     toDate: string;
+    studentSearch: string;
     page: number;
     limit: number;
   }) => {

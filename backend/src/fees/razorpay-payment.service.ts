@@ -56,6 +56,7 @@ export class RazorpayPaymentService {
     status?: string;
     fromDate?: Date;
     toDate?: Date;
+    studentSearch?: string;
     page: number;
     limit: number;
   }) {
@@ -66,6 +67,18 @@ export class RazorpayPaymentService {
       where.createdAt = {
         ...(filters.fromDate ? { gte: filters.fromDate } : {}),
         ...(filters.toDate ? { lt: filters.toDate } : {}),
+      };
+    }
+    if (filters.studentSearch) {
+      where.student = {
+        is: {
+          OR: [
+            { name: { contains: filters.studentSearch, mode: 'insensitive' } },
+            { regNo: { contains: filters.studentSearch, mode: 'insensitive' } },
+            { mobileNo: { contains: filters.studentSearch, mode: 'insensitive' } },
+            { emailId: { contains: filters.studentSearch, mode: 'insensitive' } },
+          ],
+        },
       };
     }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, ChevronLeft, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Activity, ChevronLeft, ChevronRight, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { DeveloperAPI } from '../api/developer.api';
 
@@ -69,6 +69,8 @@ export default function RazorpayLogs() {
   const [status, setStatus] = useState('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [debouncedStudentSearch, setDebouncedStudentSearch] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RazorpayLogResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,8 +78,20 @@ export default function RazorpayLogs() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedStudentSearch(studentSearch.trim()), 300);
+    return () => window.clearTimeout(timeout);
+  }, [studentSearch]);
+
+  useEffect(() => {
     let active = true;
-    DeveloperAPI.razorpayLogs({ status, fromDate, toDate, page, limit: 20 })
+    DeveloperAPI.razorpayLogs({
+      status,
+      fromDate,
+      toDate,
+      studentSearch: debouncedStudentSearch,
+      page,
+      limit: 20,
+    })
       .then((result: RazorpayLogResponse) => {
         if (active) setData(result);
       })
@@ -90,7 +104,7 @@ export default function RazorpayLogs() {
     return () => {
       active = false;
     };
-  }, [status, fromDate, toDate, page, reloadKey]);
+  }, [status, fromDate, toDate, debouncedStudentSearch, page, reloadKey]);
 
   const startRequest = () => {
     setLoading(true);
@@ -112,6 +126,12 @@ export default function RazorpayLogs() {
     if (value === toDate) return;
     startRequest();
     setToDate(value);
+    setPage(1);
+  };
+  const updateStudentSearch = (value: string) => {
+    if (value === studentSearch) return;
+    startRequest();
+    setStudentSearch(value);
     setPage(1);
   };
   const goToPage = (nextPage: number) => {
@@ -152,6 +172,26 @@ export default function RazorpayLogs() {
               To date
               <input type="date" value={toDate} onChange={(event) => updateToDate(event.target.value)} style={inputStyle} />
             </label>
+            <div className="ui-search">
+              <Search size={16} />
+              <input
+                type="search"
+                value={studentSearch}
+                onChange={(event) => updateStudentSearch(event.target.value)}
+                placeholder="Search student name, reg. no., phone or email..."
+                aria-label="Search student by name, registration number, phone or email"
+              />
+              {studentSearch && (
+                <button
+                  type="button"
+                  onClick={() => updateStudentSearch('')}
+                  aria-label="Clear student search"
+                  className="ui-search-clear"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => {

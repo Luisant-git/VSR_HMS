@@ -40,7 +40,24 @@ describe('FeesController', () => {
       toDate: new Date('2026-12-04T00:00:00.000Z'),
       page: 1,
       limit: 20,
+      studentSearch: undefined,
     });
+  });
+
+  it('passes a trimmed student search to the Razorpay log query', async () => {
+    await controller.findRazorpayLogs(
+      { user: { role: 'DEVELOPER' } },
+      'ALL',
+      undefined,
+      undefined,
+      '1',
+      '20',
+      '  SSM-001  ',
+    );
+
+    expect(findDeveloperLogs).toHaveBeenCalledWith(
+      expect.objectContaining({ studentSearch: 'SSM-001' }),
+    );
   });
 
   it('does not expose Razorpay logs to non-developer users', () => {
