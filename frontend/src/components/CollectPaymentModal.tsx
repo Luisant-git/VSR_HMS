@@ -84,6 +84,7 @@ interface CollectPaymentModalProps {
   onSuccess: (paidItems?: any[], paymentMode?: string) => void;
   isStudentMode?: boolean;
   allowPaymentDate?: boolean;
+  onOnlinePaymentPending?: (orderId: string) => void;
 }
 
 const isOutstandingFee = (fee: any) =>
@@ -150,6 +151,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   onSuccess,
   isStudentMode,
   allowPaymentDate = false,
+  onOnlinePaymentPending,
 }) => {
   const [paymentMode, setPaymentMode] = useState('UPI');
   const [paymentDate, setPaymentDate] = useState(getTodayInput);
@@ -1029,6 +1031,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   ) => {
     setIsSubmitting(true);
     setOnlineConfirmationPending(true);
+    onOnlinePaymentPending?.(orderId);
     try {
       const result = await FeesAPI.reconcileRazorpayOrder({ orderId });
       if (applyOnlinePaymentResult(result, studentId)) return;
@@ -1053,8 +1056,8 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       }
 
       toast.info(
-        'Payment is not confirmed yet. Do not pay again; check the status again shortly.',
-        { autoClose: false },
+        'Payment is not confirmed yet. Checking automatically — do not pay again.',
+        { autoClose: 8000 },
       );
     } catch (error: any) {
       toast.error(
@@ -1065,6 +1068,57 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!onlineConfirmationPending || paymentSuccessData) return;
+    const orderId = onlineOrderId.current;
+    const studentId =
+      primaryStudent?.uuid ||
+      itemsToPay[0]?.studentId ||
+      itemsToPay[0]?.student?.uuid ||
+      itemsToPay[0]?.student?.id ||
+      primaryStudent?.id;
+    if (!orderId || !studentId) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 24; // 2 minutes at 5s intervals
+
+    const timer = window.setInterval(async () => {
+      if (cancelled || attempts >= maxAttempts) {
+        window.clearInterval(timer);
+        return;
+      }
+      attempts += 1;
+      try {
+        const result = await FeesAPI.reconcileRazorpayOrder({ orderId });
+        if (cancelled) return;
+        if (applyOnlinePaymentResult(result, studentId)) {
+          window.clearInterval(timer);
+          return;
+        }
+        if (
+          result.paymentStatus === 'failed' ||
+          result.paymentStatus === 'abandoned' ||
+          (result.attemptCount !== undefined && Number(result.attemptCount) === 0)
+        ) {
+          sessionStorage.removeItem(`razorpay_pending_order_${studentId}`);
+          clearStudentPortalPaymentReturn();
+          onlineOrderId.current = null;
+          onlineRequestId.current = null;
+          setOnlineConfirmationPending(false);
+          window.clearInterval(timer);
+        }
+      } catch {
+        // Keep polling until maxAttempts; user can also click "Check Payment Status"
+      }
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [onlineConfirmationPending, paymentSuccessData]);
 
   const handleOnlinePayment = async () => {
     if (!isStudentMode) return;
@@ -1767,7 +1821,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                   }
                 }}
                 disabled={onlineConfirmationPending ? isSubmitting : !canSubmit}
-                style={{ width: '100%', padding: '16px', borderRadius: '10px', background: !canSubmit ? '#94a3b8' : (isStudentMode ? '#2563eb' : '#10b981'), color: 'white', border: 'none', cursor: !canSubmit ? 'not-allowed' : 'pointer', fontWeight: 700, fontSize: '16px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: canSubmit ? '0 4px 6px -1px rgba(16, 185, 129, 0.2), 0 2px 4px -1px rgba(16, 185, 129, 0.1)' : 'none', transition: 'all 0.2s' }}
+                style={{ width: '100%', padding: '16px', borderRadius: '10px', background: (onlineConfirmationPending ? isSubmitting : !canSubmit) ? '#94a3b8' : (isStudentMode ? '#2563eb' : '#10b981'), color: 'white', border: 'none', cursor: (onlineConfirmationPending ? isSubmitting : !canSubmit) ? 'not-allowed' : 'pointer', fontWeight: 700, fontSize: '16px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: !(onlineConfirmationPending ? isSubmitting : !canSubmit) ? '0 4px 6px -1px rgba(16, 185, 129, 0.2), 0 2px 4px -1px rgba(16, 185, 129, 0.1)' : 'none', transition: 'all 0.2s' }}
               >
                 {onlineConfirmationPending
                   ? isSubmitting ? 'Checking Payment...' : 'Check Payment Status'

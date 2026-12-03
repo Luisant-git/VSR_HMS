@@ -1376,6 +1376,7 @@ export class FeesService {
     paymentId: string,
     paymentStatus: string,
     paymentMethod?: string,
+    paidDate?: Date,
   ) {
     return this.applyOutstandingPayment(
       tx,
@@ -1385,6 +1386,7 @@ export class FeesService {
         paymentMode: 'RAZORPAY',
         referenceNumber: `Razorpay ${paymentId}`,
         requestId: `RZP-${orderId}`,
+        paidDate: paidDate ? paidDate.toISOString() : undefined,
       },
       roundMoney(amount),
       `RZP-${orderId}`,
@@ -1527,38 +1529,41 @@ export class FeesService {
       },
     });
 
-    // Automated WhatsApp receipt dispatch with zero clicks
-    const studentForWhatsapp =
-      student ||
-      (await this.prisma.student
-        ?.findUnique?.({
-          where: { id: studentId },
-          select: {
-            name: true,
-            regNo: true,
-            manualRegsiName: true,
-            roomNo: true,
-            mobileNo: true,
-            fatherMobileNo: true,
-          },
-        })
-        ?.catch(() => null));
-
-    if (studentForWhatsapp) {
-      const phone = studentForWhatsapp.mobileNo || studentForWhatsapp.fatherMobileNo;
-      if (phone) {
-        this.whatsapp
-          .sendFeeReceipt(phone, {
-            studentName: studentForWhatsapp.name,
-            regNo: studentForWhatsapp.manualRegsiName || studentForWhatsapp.regNo,
-            roomNo: studentForWhatsapp.roomNo || undefined,
-            invoiceNo: invoiceNumber,
-            amount,
-            paymentMode: dto.paymentMode,
-            receiptDate: paidDate.toLocaleDateString('en-GB'),
-            items: [{ type: 'Outstanding Balance Payment', amount }],
+    // Automated WhatsApp receipt dispatch for manual outstanding payments.
+    // Razorpay payments send a single consolidated receipt after commit.
+    if (!gateway) {
+      const studentForWhatsapp =
+        student ||
+        (await this.prisma.student
+          ?.findUnique?.({
+            where: { id: studentId },
+            select: {
+              name: true,
+              regNo: true,
+              manualRegsiName: true,
+              roomNo: true,
+              mobileNo: true,
+              fatherMobileNo: true,
+            },
           })
-          .catch((err) => console.error('Automated WhatsApp dispatch error:', err));
+          ?.catch(() => null));
+
+      if (studentForWhatsapp) {
+        const phone = studentForWhatsapp.mobileNo || studentForWhatsapp.fatherMobileNo;
+        if (phone) {
+          this.whatsapp
+            .sendFeeReceipt(phone, {
+              studentName: studentForWhatsapp.name,
+              regNo: studentForWhatsapp.manualRegsiName || studentForWhatsapp.regNo,
+              roomNo: studentForWhatsapp.roomNo || undefined,
+              invoiceNo: invoiceNumber,
+              amount,
+              paymentMode: dto.paymentMode,
+              receiptDate: paidDate.toLocaleDateString('en-GB'),
+              items: [{ type: 'Outstanding Balance Payment', amount }],
+            })
+            .catch((err) => console.error('Automated WhatsApp dispatch error:', err));
+        }
       }
     }
 
