@@ -36,6 +36,7 @@ export class StudentsController {
     @Query('statusFilter') statusFilter?: string,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @Query('includeTransactions') includeTransactions?: string,
   ) {
     return this.studentsService.findAll({
       page: page ? parseInt(page) : undefined,
@@ -49,7 +50,8 @@ export class StudentsController {
       feeFilter,
       statusFilter,
       fromDate,
-      toDate
+      toDate,
+      includeTransactions: includeTransactions !== 'false',
     });
   }
 

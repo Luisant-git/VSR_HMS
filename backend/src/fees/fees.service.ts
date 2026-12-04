@@ -522,22 +522,28 @@ export class FeesService {
     }
 
     // Keep the sequence counter ahead of every number already stored so a new
-    // receipt can never reuse an existing number.
+    // receipt can never reuse an existing number, without hitting the DB on
+    // every read once already synced.
     const maxSerial = rows.reduce((max, row) => {
       // The serial is zero-padded to at least 3 digits, but it keeps growing
       // past 999 (e.g. INV-2026-1860). Do not cap it at 3 digits.
       const match = /^INV-\d{4}-(\d+)$/.exec(String((row as any).invoiceNumber || '').trim());
       return match ? Math.max(max, Number(match[1])) : max;
     }, 0);
-    const counterRow = await this.prisma.invoiceCounter.findUnique({
-      where: { period: this.invoiceSequenceKey },
-    });
-    if (!counterRow || counterRow.value < maxSerial) {
-      await this.prisma.invoiceCounter.upsert({
+    if (missing.length > 0 || maxSerial > this.lastSyncedInvoiceSerial) {
+      const counterRow = await this.prisma.invoiceCounter.findUnique({
         where: { period: this.invoiceSequenceKey },
-        create: { period: this.invoiceSequenceKey, value: Math.max(maxSerial, 1) },
-        update: { value: Math.max(maxSerial, 1) },
       });
+      if (!counterRow || counterRow.value < maxSerial) {
+        await this.prisma.invoiceCounter.upsert({
+          where: { period: this.invoiceSequenceKey },
+          create: { period: this.invoiceSequenceKey, value: Math.max(maxSerial, 1) },
+          update: { value: Math.max(maxSerial, 1) },
+        });
+        this.lastSyncedInvoiceSerial = Math.max(maxSerial, 1);
+      } else {
+        this.lastSyncedInvoiceSerial = counterRow.value;
+      }
     }
 
     // Convert legacy receipt numbers (INV-YYYY-MM-NNN) to the new global
@@ -617,6 +623,7 @@ export class FeesService {
   }
 
   private readonly invoiceSequenceKey = 'INVOICE_SEQUENCE';
+  private lastSyncedInvoiceSerial = 0;
 
   private invoicePeriod(date: Date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;

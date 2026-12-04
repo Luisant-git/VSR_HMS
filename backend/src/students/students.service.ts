@@ -515,7 +515,7 @@ export class StudentsService {
     };
   }
 
-  async findAll(params?: { page?: number; limit?: number; search?: string; roomFilter?: string; blockFilter?: string; collegeFilter?: string; collegeCategory?: string; sortFilter?: string; feeFilter?: string; statusFilter?: string; fromDate?: string; toDate?: string }) {
+  async findAll(params?: { page?: number; limit?: number; search?: string; roomFilter?: string; blockFilter?: string; collegeFilter?: string; collegeCategory?: string; sortFilter?: string; feeFilter?: string; statusFilter?: string; fromDate?: string; toDate?: string; includeTransactions?: boolean }) {
     const hasPagination = params?.page !== undefined || params?.limit !== undefined;
     const page = params?.page || 1;
     const limit = params?.limit || 10;
@@ -689,13 +689,30 @@ export class StudentsService {
     }
 
     const isOutstandingFilter = params?.feeFilter === 'Outstanding';
+    const includeTransactions = isOutstandingFilter || params?.includeTransactions !== false;
+    const studentQueryArgs = includeTransactions
+      ? { include: { transactions: { where: { deletedAt: null } }, room: true, college: true } }
+      : {
+          select: {
+            id: true,
+            regNo: true,
+            manualRegsiName: true,
+            name: true,
+            status: true,
+            category: true,
+            roomNo: true,
+            advance: true,
+            room: { select: { block: true } },
+            college: { select: { name: true } },
+          },
+        };
 
     let [data, total] = isOutstandingFilter
       ? [
           await this.prisma.student.findMany({
             where,
             orderBy,
-            include: { transactions: { where: { deletedAt: null } }, room: true, college: true },
+            ...(studentQueryArgs as any),
           }),
           0,
         ]
@@ -705,7 +722,7 @@ export class StudentsService {
             skip,
             take,
             orderBy,
-            include: { transactions: { where: { deletedAt: null } }, room: true, college: true },
+            ...(studentQueryArgs as any),
           }),
           this.prisma.student.count({ where }),
         ]);

@@ -89,7 +89,7 @@ export const StudentAPI = {
     return res.json();
   },
 
-  async findAll(params?: { page?: number; limit?: number; search?: string; roomFilter?: string; blockFilter?: string; collegeFilter?: string; collegeCategory?: string; sortFilter?: string; feeFilter?: string; statusFilter?: string; fromDate?: string; toDate?: string }) {
+  async findAll(params?: { page?: number; limit?: number; search?: string; roomFilter?: string; blockFilter?: string; collegeFilter?: string; collegeCategory?: string; sortFilter?: string; feeFilter?: string; statusFilter?: string; fromDate?: string; toDate?: string; includeTransactions?: boolean }) {
     const query = new URLSearchParams();
     if (params?.page) query.append('page', params.page.toString());
     if (params?.limit) query.append('limit', params.limit.toString());
@@ -103,6 +103,7 @@ export const StudentAPI = {
     if (params?.statusFilter) query.append('statusFilter', params.statusFilter);
     if (params?.fromDate) query.append('fromDate', params.fromDate);
     if (params?.toDate) query.append('toDate', params.toDate);
+    if (params?.includeTransactions === false) query.append('includeTransactions', 'false');
     
     const queryString = query.toString() ? `?${query.toString()}` : '';
     // Never let the table spin forever if the server stalls.

@@ -165,8 +165,9 @@ const Hostellers = () => {
     };
     Promise.all([
       StudentAPI.findAll(params),
-      // Same filters without pagination, so the warden can be removed from counts.
-      StudentAPI.findAll({ ...params, page: undefined, limit: undefined }),
+      // Same filters without pagination or transactions, so the warden can be removed from counts
+      // and summary cards update without transferring full transaction history for all 400+ rows.
+      StudentAPI.findAll({ ...params, page: undefined, limit: undefined, includeTransactions: false }),
     ]).then(([res, allRes]) => {
       const data = res.data || [];
       const allStudents = Array.isArray(allRes) ? allRes : (allRes.data || []);
