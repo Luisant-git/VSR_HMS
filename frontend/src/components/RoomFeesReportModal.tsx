@@ -118,11 +118,11 @@ export const RoomFeesReportModal: React.FC<RoomFeesReportModalProps> = ({
     return Array.from(months).sort().reverse();
   }, [fees, currentMonthStr]);
 
-  // Selected Month (Report cycle, e.g. "2026-10")
+  // Selected Month (Report cycle, e.g. "2026-12")
   const [selectedMonth, setSelectedMonth] = useState<string>(
     billingMonthFilter && billingMonthFilter !== 'ALL'
       ? billingMonthFilter
-      : availableMonths[0] || currentMonthStr,
+      : currentMonthStr || availableMonths[0],
   );
 
   // Previous month string for postpaid (e.g. "2026-09" when selected is "2026-10")
