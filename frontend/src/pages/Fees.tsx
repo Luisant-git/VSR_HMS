@@ -1904,7 +1904,20 @@ const Fees = () => {
                       </td>
 
                       {(() => {
-                        const bal = roundMoney(Number(fee.student?.advanceRentBalance || 0));
+                        const credit = roundMoney(Number(fee.student?.advanceRentBalance || 0));
+                        const monthlyRent = roundMoney(Number(fee.student?.rent || fee.student?.room?.rent || 0));
+                        let futureMonths = 0;
+                        if (monthlyRent > 0 && fee.student?.rentPaidUntil) {
+                          const paidUntilDate = new Date(fee.student.rentPaidUntil);
+                          if (!Number.isNaN(paidUntilDate.getTime())) {
+                            const { currentMonthStr } = getBillingMonths();
+                            const [curY, curM] = currentMonthStr.split('-').map(Number);
+                            const paidY = paidUntilDate.getFullYear();
+                            const paidM = paidUntilDate.getMonth() + 1;
+                            futureMonths = Math.max(0, (paidY - curY) * 12 + (paidM - curM));
+                          }
+                        }
+                        const bal = roundMoney(futureMonths * monthlyRent + credit);
                         return (
                           <td
                             className="num"
@@ -1912,7 +1925,7 @@ const Fees = () => {
                               fontWeight: bal > 0 ? 700 : 500,
                               color: bal > 0 ? '#0284c7' : '#64748b',
                             }}
-                            title="Advance Rent Balance (auto-adjusted on next monthly rent)"
+                            title="Advance Rent Balance (remaining prepaid rent + advance credit for upcoming months)"
                           >
                             ₹{bal.toLocaleString('en-IN')}
                           </td>
