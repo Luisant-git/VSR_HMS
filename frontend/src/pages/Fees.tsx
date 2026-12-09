@@ -1074,9 +1074,9 @@ const Fees = () => {
       'EB': displayFees.reduce((sum, f) => sum + (f.eb || 0), 0),
       // 'Mess': displayFees.reduce((sum, f) => sum + (f.mess || 0), 0),
       'Fine': displayFees.reduce((sum, f) => sum + (f.fine || 0), 0),
-      'Outstanding Balance': displayFees
-        .filter(f => f.displayStatus === 'Unpaid')
-        .reduce((sum, f) => sum + (f.displayBalance || 0), 0),
+      'Outstanding Balance': roundMoney(
+        displayFees.reduce((sum, f) => sum + getOutstandingColumnValue(f), 0),
+      ),
       'Total Paid': displayFees.reduce((sum, f) => sum + (f.displayPaid || 0), 0),
       'Payment Method': '',
       'Status': '',
@@ -1464,6 +1464,16 @@ const Fees = () => {
             <div className="ui-stat-label">Total Outstanding Recorded</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingOriginal)}</div>
             <div className="ui-stat-sub">Original historical outstanding fees</div>
+          </div>
+        </div>
+        <div className="ui-card ui-stat">
+          <div className="ui-stat-icon ui-stat-icon--green">
+            <IndianRupee size={24} />
+          </div>
+          <div>
+            <div className="ui-stat-label">Outstanding Collected</div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.outstandingPaid)}</div>
+            <div className="ui-stat-sub">Outstanding receipts collected</div>
           </div>
         </div>
         <div className="ui-card ui-stat">
