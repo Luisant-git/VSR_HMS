@@ -49,10 +49,22 @@ export interface FeeReconciliationCounts {
 export interface FeeReconciliation {
   /** Total amount of every in-scope invoice (paid + unpaid). */
   totalInvoiced: number;
+  rentInvoiced: number;
+  ebInvoiced: number;
+  fineInvoiced: number;
   /** Every confirmed receipt: full payments + outstanding receipts. */
   totalCollected: number;
+  rentCollected: number;
+  ebCollected: number;
+  fineCollected: number;
   /** Invoices that are payable now and still fully unpaid. */
   pendingUnpaid: number;
+  rentPending: number;
+  ebPending: number;
+  finePending: number;
+  outstandingOriginal: number;
+  outstandingPaid: number;
+  outstandingRemaining: number;
   /** Invoices in scope that are not payable yet (billing-cycle rules). */
   notDue: number;
   /** Remaining balance on invoices that have received a partial payment. */
@@ -149,8 +161,20 @@ export const buildFeeReconciliation = ({
   const { currentMonthStr, previousMonthStr } = getBillingMonths(now);
 
   let totalInvoiced = 0;
+  let rentInvoiced = 0;
+  let ebInvoiced = 0;
+  let fineInvoiced = 0;
   let totalCollected = 0;
+  let rentCollected = 0;
+  let ebCollected = 0;
+  let fineCollected = 0;
   let pendingUnpaid = 0;
+  let rentPending = 0;
+  let ebPending = 0;
+  let finePending = 0;
+  let outstandingOriginal = 0;
+  let outstandingPaid = 0;
+  let outstandingRemaining = 0;
   let notDue = 0;
   let partialBalance = 0;
   let overpayment = 0;
@@ -204,6 +228,9 @@ export const buildFeeReconciliation = ({
     // let it fall into Unreconciled instead of guessing.
     if (fee.status === 'PARTIAL') {
       totalInvoiced = roundMoney(totalInvoiced + amount);
+      if (categoryOf(fee) === 'rent') rentInvoiced = roundMoney(rentInvoiced + amount);
+      if (categoryOf(fee) === 'eb') ebInvoiced = roundMoney(ebInvoiced + amount);
+      if (categoryOf(fee) === 'fine') fineInvoiced = roundMoney(fineInvoiced + amount);
       counts.partialStatusInvoices += 1;
       return;
     }
@@ -213,10 +240,34 @@ export const buildFeeReconciliation = ({
     if (fee.status === 'COMPLETED') {
       totalInvoiced = roundMoney(totalInvoiced + amount);
       totalCollected = roundMoney(totalCollected + amount);
+      if (categoryOf(fee) === 'rent') {
+        rentInvoiced = roundMoney(rentInvoiced + amount);
+        rentCollected = roundMoney(rentCollected + amount);
+      }
+      if (categoryOf(fee) === 'eb') {
+        ebInvoiced = roundMoney(ebInvoiced + amount);
+        ebCollected = roundMoney(ebCollected + amount);
+      }
+      if (categoryOf(fee) === 'fine') {
+        fineInvoiced = roundMoney(fineInvoiced + amount);
+        fineCollected = roundMoney(fineCollected + amount);
+      }
       counts.completedInvoices += 1;
     } else if (isFeePayableNow(fee, currentMonthStr, previousMonthStr)) {
       totalInvoiced = roundMoney(totalInvoiced + amount);
       pendingUnpaid = roundMoney(pendingUnpaid + amount);
+      if (categoryOf(fee) === 'rent') {
+        rentInvoiced = roundMoney(rentInvoiced + amount);
+        rentPending = roundMoney(rentPending + amount);
+      }
+      if (categoryOf(fee) === 'eb') {
+        ebInvoiced = roundMoney(ebInvoiced + amount);
+        ebPending = roundMoney(ebPending + amount);
+      }
+      if (categoryOf(fee) === 'fine') {
+        fineInvoiced = roundMoney(fineInvoiced + amount);
+        finePending = roundMoney(finePending + amount);
+      }
       counts.pendingInvoices += 1;
     } else {
       notDue = roundMoney(notDue + amount);
@@ -242,6 +293,9 @@ export const buildFeeReconciliation = ({
 
     totalInvoiced = roundMoney(totalInvoiced + summary.original);
     totalCollected = roundMoney(totalCollected + summary.paid);
+    outstandingOriginal = roundMoney(outstandingOriginal + summary.original);
+    outstandingPaid = roundMoney(outstandingPaid + summary.paid);
+    outstandingRemaining = roundMoney(outstandingRemaining + summary.remaining);
     counts.outstandingInvoices += summary.invoices.length;
     counts.outstandingPayments += summary.payments.length;
     overpayment = roundMoney(overpayment + Math.max(0, summary.paid - summary.original));
@@ -261,8 +315,20 @@ export const buildFeeReconciliation = ({
 
   return {
     totalInvoiced,
+    rentInvoiced,
+    ebInvoiced,
+    fineInvoiced,
     totalCollected,
+    rentCollected,
+    ebCollected,
+    fineCollected,
     pendingUnpaid,
+    rentPending,
+    ebPending,
+    finePending,
+    outstandingOriginal,
+    outstandingPaid,
+    outstandingRemaining,
     notDue,
     partialBalance,
     unreconciled,

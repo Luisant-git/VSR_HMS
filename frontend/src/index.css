@@ -3155,7 +3155,101 @@ textarea.ui-form-control {
 }
 
 .fees-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
   margin-bottom: 12px;
+}
+
+.fees-stats .ui-stat {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 176px;
+  padding: 14px;
+}
+
+.fees-stats .ui-stat-icon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.fees-stats .ui-stat-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fees-stats .ui-stat > div:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+}
+
+.fees-stats .ui-stat-label {
+  min-height: 34px;
+  padding-right: 38px;
+  line-height: 1.35;
+}
+
+.fees-stats .ui-stat-value {
+  margin-top: 6px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.fees-stats .ui-stat-sub {
+  margin-top: auto;
+  padding-top: 6px;
+  line-height: 1.35;
+}
+
+.fees-stat-breakdown {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.fees-stat-breakdown span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fees-stat-breakdown strong {
+  color: var(--text-heading);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+  .fees-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .fees-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .fees-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fees-stats .ui-stat {
+    min-height: 156px;
+  }
 }
 
 .fees-reconciliation {

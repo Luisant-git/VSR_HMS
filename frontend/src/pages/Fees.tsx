@@ -945,10 +945,6 @@ const Fees = () => {
     [fees, filteredFees],
   );
 
-  const totalInvoiced = reconciliation.totalInvoiced;
-  const totalCollected = reconciliation.totalCollected;
-  const pendingFeesAmt = roundMoney(reconciliation.pendingUnpaid + reconciliation.partialBalance);
-
   const modalOutstandingPaid = useMemo(() => {
     const first = feesToCollect[0] || feeToCollect;
     if (!first) return 0;
@@ -1420,9 +1416,14 @@ const Fees = () => {
             <FileText size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Total Invoiced</div>
-            <div className="ui-stat-value">{formatMoney(totalInvoiced)}</div>
-            <div className="ui-stat-sub">All in-scope invoices, paid and unpaid</div>
+            <div className="ui-stat-label">Total Fees To Be Collected</div>
+            <div className="fees-stat-breakdown">
+              <span>Rent <strong>{formatMoney(reconciliation.rentInvoiced)}</strong></span>
+              <span>EB <strong>{formatMoney(reconciliation.ebInvoiced)}</strong></span>
+              <span>Fine <strong>{formatMoney(reconciliation.fineInvoiced)}</strong></span>
+            </div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.rentInvoiced + reconciliation.ebInvoiced + reconciliation.fineInvoiced)}</div>
+            <div className="ui-stat-sub">Total Rent + EB + Fine</div>
           </div>
         </div>
         <div className="ui-card ui-stat">
@@ -1430,9 +1431,14 @@ const Fees = () => {
             <IndianRupee size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Total Fees Collected</div>
-            <div className="ui-stat-value">{formatMoney(totalCollected)}</div>
-            <div className="ui-stat-sub">Full payments + outstanding receipts</div>
+            <div className="ui-stat-label">Total Amount Collected</div>
+            <div className="fees-stat-breakdown">
+              <span>Rent <strong>{formatMoney(reconciliation.rentCollected)}</strong></span>
+              <span>EB <strong>{formatMoney(reconciliation.ebCollected)}</strong></span>
+              <span>Fine <strong>{formatMoney(reconciliation.fineCollected)}</strong></span>
+            </div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.rentCollected + reconciliation.ebCollected + reconciliation.fineCollected)}</div>
+            <div className="ui-stat-sub">Total Rent + EB + Fine</div>
           </div>
         </div>
         <div className="ui-card ui-stat">
@@ -1440,9 +1446,34 @@ const Fees = () => {
             <IndianRupee size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Pending Unpaid Fees</div>
-            <div className="ui-stat-value">{formatMoney(pendingFeesAmt)}</div>
-            <div className="ui-stat-sub">Remaining balance payable now</div>
+            <div className="ui-stat-label">Total Pending Fees</div>
+            <div className="fees-stat-breakdown">
+              <span>Rent <strong>{formatMoney(reconciliation.rentPending)}</strong></span>
+              <span>EB <strong>{formatMoney(reconciliation.ebPending)}</strong></span>
+              <span>Fine <strong>{formatMoney(reconciliation.finePending)}</strong></span>
+            </div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.rentPending + reconciliation.ebPending + reconciliation.finePending)}</div>
+            <div className="ui-stat-sub">Total Pending Rent + EB + Fine</div>
+          </div>
+        </div>
+        <div className="ui-card ui-stat">
+          <div className="ui-stat-icon ui-stat-icon--indigo">
+            <FileText size={24} />
+          </div>
+          <div>
+            <div className="ui-stat-label">Total Outstanding Recorded</div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.outstandingOriginal)}</div>
+            <div className="ui-stat-sub">Original historical outstanding fees</div>
+          </div>
+        </div>
+        <div className="ui-card ui-stat">
+          <div className="ui-stat-icon ui-stat-icon--red">
+            <IndianRupee size={24} />
+          </div>
+          <div>
+            <div className="ui-stat-label">Pending Outstanding</div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.outstandingRemaining)}</div>
+            <div className="ui-stat-sub">Outstanding balance after receipts</div>
           </div>
         </div>
       </div>
