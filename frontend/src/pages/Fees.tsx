@@ -1461,7 +1461,7 @@ const Fees = () => {
             <FileText size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Total Outstanding Recorded</div>
+            <div className="ui-stat-label">Total Outstanding To Be Collected</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingOriginal)}</div>
             <div className="ui-stat-sub">Original historical outstanding fees</div>
           </div>
