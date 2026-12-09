@@ -15,13 +15,20 @@ import {
 } from 'class-validator';
 
 export class RazorpayFeeItemDto {
-  @IsUUID()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   feeId: string;
 
   @IsInt()
   @Min(1)
   @Max(12)
   months: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  billingMonth?: string;
 }
 
 export class CreateRazorpayOrderDto {
