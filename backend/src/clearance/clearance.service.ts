@@ -16,21 +16,51 @@ export class ClearanceService {
       if (!student) throw new BadRequestException('Student not found');
       if (student.status === 'Vacated') throw new BadRequestException('Student already vacated');
 
-      // Calculate dues
+      // Calculate dues (exclude MESS, MESS DEDUCTION, ADVANCE — matching Fees page)
       const pendingFees = await prisma.feeTransaction.findMany({
         where: {
           studentId: data.studentId,
           status: 'PENDING',
           deletedAt: null,
-          transactionType: { notIn: ['MESS', 'MESS DEDUCTION'] }
+          transactionType: { notIn: ['MESS', 'MESS DEDUCTION', 'ADVANCE', 'OUTSTANDING_PAYMENT'] }
         }
       });
-      const pendingDues = pendingFees.reduce((acc, fee) => acc + fee.amount, 0);
+      const outstandingPaidRows = await prisma.feeTransaction.findMany({
+        where: {
+          studentId: data.studentId,
+          status: 'COMPLETED',
+          deletedAt: null,
+          transactionType: 'OUTSTANDING_PAYMENT',
+        },
+        select: { amount: true },
+      });
+      const outstandingPaidTotal = outstandingPaidRows.reduce(
+        (acc, fee) => acc + (Number(fee.amount) || 0),
+        0,
+      );
+      const rawOutstanding = pendingFees
+        .filter((fee) => /^Outstanding/i.test(String(fee.description || '')))
+        .reduce((acc, fee) => acc + (Number(fee.amount) || 0), 0);
+      const nonOutstandingPending = pendingFees
+        .filter((fee) => !/^Outstanding/i.test(String(fee.description || '')))
+        .reduce((acc, fee) => acc + (Number(fee.amount) || 0), 0);
+      const pendingDues = Math.max(
+        0,
+        nonOutstandingPending + Math.max(0, rawOutstanding - outstandingPaidTotal),
+      );
       const advanceHeld = student.advance || 0;
       
       const deductions = data.deductions || 0;
-      let netRefund = advanceHeld - pendingDues - deductions;
+      let netRefund =
+        data.netRefund !== undefined && data.netRefund !== null
+          ? Number(data.netRefund) || 0
+          : advanceHeld - pendingDues - deductions;
       if (netRefund < 0) netRefund = 0; // If dues exceed advance, they might owe money, but refund is 0
+
+      const baseRemarks = String(data.remarks || '').trim();
+      const refundModeNote =
+        netRefund > 0 && data.refundMode ? `Refund Mode: ${String(data.refundMode).trim()}` : '';
+      const finalRemarks = [baseRemarks, refundModeNote].filter(Boolean).join(' | ');
 
       // Create clearance record
       const clearance = await prisma.clearanceRecord.create({
@@ -41,7 +71,7 @@ export class ClearanceService {
           pendingDues,
           deductions,
           netRefund,
-          remarks: data.remarks
+          remarks: finalRemarks
         }
       });
 
@@ -70,7 +100,10 @@ export class ClearanceService {
   }
 
   findAll() {
-    return this.prisma.clearanceRecord.findMany({ include: { student: true }});
+    return this.prisma.clearanceRecord.findMany({
+      include: { student: true },
+      orderBy: { clearanceDate: 'desc' },
+    });
   }
 
   findOne(id: string) {

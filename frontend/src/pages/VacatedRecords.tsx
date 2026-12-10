@@ -112,7 +112,7 @@ const VacatedRecords = () => {
       'Registration No': record.student?.manualRegsiName || record.student?.regNo || '',
       Reason: record.reason,
       'Pending Dues': Number(record.pendingDues) || 0,
-      Deductions: Number(record.deductions) || 0,
+      Advance: Number(record.advanceHeld ?? record.student?.advance ?? 0) || 0,
       'Net Refund': Number(record.netRefund) || 0,
       Remarks: record.remarks || '',
     }));
@@ -183,7 +183,7 @@ const VacatedRecords = () => {
                 <th>Student</th>
                 <th>Reason</th>
                 <th>Pending Dues</th>
-                <th>Deductions</th>
+                <th>Advance</th>
                 <th>Net Refund</th>
                 <th>Remarks</th>
               </tr>
@@ -212,7 +212,7 @@ const VacatedRecords = () => {
                     </td>
                     <td>{record.reason}</td>
                     <td className="cr-money--danger">₹{record.pendingDues}</td>
-                    <td className="cr-money--warning">₹{record.deductions}</td>
+                    <td>₹{Number(record.advanceHeld ?? record.student?.advance ?? 0).toLocaleString('en-IN')}</td>
                     <td className="cr-money--success">₹{record.netRefund}</td>
                     <td>{record.remarks || '-'}</td>
                   </tr>

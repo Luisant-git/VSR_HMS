@@ -5,6 +5,7 @@ import { StudentAPI } from '../api/student.api';
 import { gateLogApi } from '../api/gatelog.api';
 import { OutpassAPI } from '../api/outpass.api';
 import { BiometricAttendanceAPI } from '../api/biometricAttendance.api';
+import { VacatedAPI } from '../api/clearance.api';
 import { Users, UserRound, Bed, LogOut, AlertTriangle, CreditCard, ShieldCheck, List, FileText, LogIn, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { LoadingBlock } from '../components/LoadingSpinner';
@@ -23,6 +24,7 @@ const Dashboard = () => {
   const [students, setStudents] = useState<any[]>([]);
   const [missingLogs, setMissingLogs] = useState<any[]>([]);
   const [outpasses, setOutpasses] = useState<any[]>([]);
+  const [clearances, setClearances] = useState<any[]>([]);
   const [currentlyOut, setCurrentlyOut] = useState<number | null>(null);
   const [currentlyOutError, setCurrentlyOutError] = useState<string | null>(null);
   const [lateReturnsToday, setLateReturnsToday] = useState<number | null>(null);
@@ -40,6 +42,7 @@ const Dashboard = () => {
       StudentAPI.findAll({ limit: 1000, includeTransactions: false }).then(res => setStudents(res.data || [])).catch(console.error),
       gateLogApi.getMissing().then(res => setMissingLogs(Array.isArray(res) ? res : (res.data || []))).catch(console.error),
       OutpassAPI.findAll().then(res => setOutpasses(res.data)).catch(console.error),
+      VacatedAPI.findAll().then(res => setClearances(Array.isArray(res) ? res : (res?.data || []))).catch(console.error),
       BiometricAttendanceAPI.currentlyOutside({ page: 1, limit: 1 })
         .then(res => {
           setCurrentlyOut(res.summary.total);
@@ -128,6 +131,22 @@ const Dashboard = () => {
   const wardens = safeStudents.filter((s: any) => s.status !== 'Vacated' && isWardenStudent(s));
   const activeStudents = safeStudents.filter((s: any) => s.status !== 'Vacated' && !isWardenStudent(s));
   const totalAdvanceHeld = activeStudents.reduce((sum: number, s: any) => sum + (Number(s.advance) || 0), 0);
+  const clearanceByStudentId = new Map<string, any>();
+  (Array.isArray(clearances) ? clearances : []).forEach((c: any) => {
+    if (c?.studentId) clearanceByStudentId.set(c.studentId, c);
+  });
+  const vacatedStudents = safeStudents.filter((s: any) => s.status === 'Vacated' && !isWardenStudent(s));
+  const totalVacatedAdvance = roundMoney(
+    vacatedStudents.reduce((sum: number, s: any) => {
+      const clearance = clearanceByStudentId.get(s.id);
+      if (clearance) {
+        const held = Number(clearance.advanceHeld ?? s.advance) || 0;
+        const refunded = Number(clearance.netRefund) || 0;
+        return sum + Math.max(0, held - refunded);
+      }
+      return sum + (Number(s.advance) || 0);
+    }, 0),
+  );
   const totalRegistered = activeStudents.length + wardens.length;
   const dashboardMissingLogs = Array.isArray(missingLogs) ? missingLogs : ((missingLogs as any).data || []);
 
@@ -236,6 +255,14 @@ const Dashboard = () => {
             <ShieldCheck size={18} />
           </div>
           <div className="value">₹{totalAdvanceHeld.toLocaleString('en-IN')}</div>
+        </div>
+
+        <div className="metric-card" style={{ background: '#0d9488', cursor: 'pointer' }} onClick={() => navigate('/vacated')}>
+          <div className="title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            Vacated Student Advance Amt
+            <ShieldCheck size={18} />
+          </div>
+          <div className="value">₹{totalVacatedAdvance.toLocaleString('en-IN')}</div>
         </div>
 
         <div className="metric-card" style={{ background: '#0ea5e9', cursor: 'pointer' }} onClick={() => navigate('/outpass')}>
