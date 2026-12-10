@@ -72,11 +72,14 @@ const collegeCategoryOf = (college: any) => {
   return String(name || '').trim().toUpperCase() === 'SSM' ? 'SSM' : 'Seasindhu';
 };
 
-const formatMoney = (value: number) =>
-  `${value < 0 ? '−' : ''}₹${Math.abs(value).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+const formatMoney = (value: number) => {
+  const rounded = Math.round((Number(value) || 0) * 100) / 100;
+  const hasDecimals = Math.abs(rounded % 1) > 0.005;
+  return `${rounded < 0 ? '−' : ''}₹${Math.abs(rounded).toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0,
   })}`;
+};
 
 const Fees = () => {
   const navigate = useNavigate();

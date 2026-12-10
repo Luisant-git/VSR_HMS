@@ -802,28 +802,53 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
         ? 'TXN' + Math.floor(Math.random() * 10000000000).toString()
         : referenceNumber;
 
-      // Share the net amount across all lines of this payment. The gross line
-      // amount and the concession are kept in the description so the receipt
-      // can print both, while the stored amount stays the real money received.
-      const grossParts = [
-        ...activeItemsToPay.map((f: any) => getItemCalculatedAmount(f)),
-        ...(hasOutstandingPayment ? [outstandingAmount] : []),
-        ...(hasUpcomingRentPayment ? [upcomingRentAmount] : []),
-      ];
-      const grossTotal = roundMoney(grossParts.reduce((sum, value) => sum + value, 0));
-      const allocateAcrossGross = (pool: number) => {
-        if (pool <= 0 || grossTotal <= 0) return grossParts.map(() => 0);
-        let allocated = 0;
-        return grossParts.map((part, index) => {
-          if (index === grossParts.length - 1) {
-            return Math.max(0, roundMoney(pool - allocated));
-          }
-          const share = roundMoney((part / grossTotal) * pool);
-          allocated = roundMoney(allocated + share);
-          return share;
-        });
+      // Allocate discount in whole rupees using Fine -> Rent -> EB -> Other
+      // priority so fines are cleared first without creating fractional paisa
+      // on rent/EB lines. Gross amount and concession are kept in description.
+      const discountPriority = (item: any, isUpcoming = false) => {
+        if (isUpcoming) return 1;
+        const type = String(item?.transactionType || '').toUpperCase();
+        if (type.includes('FINE')) return 0;
+        if (type.includes('RENT') || type.includes('ADVANCE')) return 1;
+        if (type.includes('EB') || type.includes('ELECTRIC')) return 2;
+        return 3;
       };
-      const discountParts = allocateAcrossGross(discountAmount);
+      const grossEntries = [
+        ...activeItemsToPay.map((f: any) => ({
+          amount: getItemCalculatedAmount(f),
+          priority: discountPriority(f),
+        })),
+        ...(hasOutstandingPayment ? [{ amount: outstandingAmount, priority: 3 }] : []),
+        ...(hasUpcomingRentPayment ? [{ amount: upcomingRentAmount, priority: 1 }] : []),
+      ];
+      const grossParts = grossEntries.map((entry) => entry.amount);
+      const allocateDiscountByPriority = (pool: number) => {
+        const result = grossEntries.map(() => 0);
+        let remaining = roundMoney(pool);
+        if (remaining <= 0) return result;
+
+        const orderedIndices = grossEntries
+          .map((entry, idx) => ({ idx, priority: entry.priority }))
+          .sort((a, b) => a.priority - b.priority || a.idx - b.idx)
+          .map((item) => item.idx);
+
+        for (let i = 0; i < orderedIndices.length && remaining > 0.005; i += 1) {
+          const idx = orderedIndices[i];
+          const cap = Math.max(0, roundMoney(grossEntries[idx].amount));
+          if (cap <= 0) continue;
+
+          const isLast = i === orderedIndices.length - 1;
+          let take = Math.min(cap, remaining);
+          if (!isLast && take < remaining && Math.abs(remaining % 1) < 0.005) {
+            take = Math.min(cap, Math.floor(remaining));
+          }
+          take = roundMoney(take);
+          result[idx] = take;
+          remaining = roundMoney(remaining - take);
+        }
+        return result;
+      };
+      const discountParts = allocateDiscountByPriority(discountAmount);
       const netParts = grossParts.map((part, index) =>
         Math.max(0, roundMoney(part - discountParts[index])),
       );

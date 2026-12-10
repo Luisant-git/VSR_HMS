@@ -89,6 +89,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
   const visibleFeesList = feesList.filter((item: any) => displayAmountFor(item) > 0);
   const detailFee = visibleFeesList[0] || firstFee;
 
+  const formatReceiptAmount = (value: number) => {
+    const rounded = Math.round((Number(value) || 0) * 100) / 100;
+    const hasDecimals = Math.abs(rounded % 1) > 0.005;
+    return rounded.toLocaleString('en-IN', {
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: hasDecimals ? 2 : 0,
+    });
+  };
+
   const grossTotalAmount = Math.round(
     visibleFeesList.reduce((sum: number, item: any) => sum + displayAmountFor(item), 0) * 100,
   ) / 100;
@@ -872,7 +881,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                     )}
                     <tr><td>Payment Status</td><td style={{ color: '#16a34a' }}>{displayPaymentStatus}</td></tr>
                     {pendingBalance !== '' && (
-                      <tr><td>Pending Balance</td><td>₹{displayPendingBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>
+                      <tr><td>Pending Balance</td><td>₹{formatReceiptAmount(displayPendingBalance)}</td></tr>
                     )}
                     {receiptRemarks && (
                       <tr><td>Remarks</td><td>{receiptRemarks}</td></tr>
@@ -921,7 +930,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                                 const months = parseInt(match[1], 10);
                                 if (months > 0) {
                                   const originalAmount = f.amount / months;
-                                  extraText = ` (@ ₹${originalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}/month)`;
+                                  extraText = ` (@ ₹${formatReceiptAmount(originalAmount)}/month)`;
                                 }
                               }
                               return (
@@ -935,7 +944,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                           {formatReceiptCategory(f.transactionType || f.type)}
                         </td>
                         <td style={{ border: '1px solid #000', padding: '8px 10px', fontSize: '14px', color: '#000', fontWeight: 600, textAlign: 'right' }}>
-                          ₹{displayAmountFor(f).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          ₹{formatReceiptAmount(displayAmountFor(f))}
                         </td>
                       </tr>
                     ))}
@@ -946,7 +955,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                             {discountAmount > 0 && advanceRentAppliedAmount === 0 ? 'Total Before Discount' : 'Total Fees'}
                           </td>
                           <td style={{ border: '1px solid #000', padding: '8px 10px', fontSize: '14px', color: '#000', fontWeight: 600, textAlign: 'right' }}>
-                            ₹{grossTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            ₹{formatReceiptAmount(grossTotalAmount)}
                           </td>
                         </tr>
                         {discountAmount > 0 && (
@@ -955,7 +964,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                               Discount
                             </td>
                             <td style={{ border: '1px solid #000', padding: '8px 10px', fontSize: '14px', color: '#b91c1c', fontWeight: 600, textAlign: 'right' }}>
-                              −₹{discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              −₹{formatReceiptAmount(discountAmount)}
                             </td>
                           </tr>
                         )}
@@ -965,7 +974,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                               Advance Rent Applied
                             </td>
                             <td style={{ border: '1px solid #000', padding: '8px 10px', fontSize: '14px', color: '#0369a1', fontWeight: 600, textAlign: 'right' }}>
-                              −₹{advanceRentAppliedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              −₹{formatReceiptAmount(advanceRentAppliedAmount)}
                             </td>
                           </tr>
                         )}
@@ -977,7 +986,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                         Total Amount Paid
                       </td>
                       <td className="receipt-total-amount" style={{ border: '1px solid #000', padding: '8px 10px', fontSize: '18px', color: '#000', fontWeight: 800, textAlign: 'right' }}>
-                        ₹{displayPaidAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹{formatReceiptAmount(displayPaidAmount || 0)}
                       </td>
                     </tr>
                   </tbody>
