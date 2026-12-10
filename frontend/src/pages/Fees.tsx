@@ -527,13 +527,18 @@ const Fees = () => {
       String(fee.paymentMode || '').trim().toUpperCase() !== paymentMethodFilter.value
     ) match = false;
 
-    if (fromDate) {
-      if (new Date(fee.createdAt) < new Date(fromDate)) match = false;
-    }
-    if (toDate) {
-      const endOfDay = new Date(toDate);
-      endOfDay.setHours(23, 59, 59, 999);
-      if (new Date(fee.createdAt) > endOfDay) match = false;
+    if (fromDate || toDate) {
+      const targetTime = new Date(
+        fee.status === 'COMPLETED' ? (fee.paidDate || fee.createdAt) : fee.createdAt,
+      );
+      if (fromDate) {
+        const startOfDay = new Date(`${fromDate}T00:00:00`);
+        if (targetTime < startOfDay) match = false;
+      }
+      if (toDate) {
+        const endOfDay = new Date(`${toDate}T23:59:59.999`);
+        if (targetTime > endOfDay) match = false;
+      }
     }
 
     const q = searchQuery.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -811,6 +816,15 @@ const Fees = () => {
         billingMonthFilter.value !== 'ALL' &&
         !invoices.some((invoice: any) => resolveFeeBillingMonth(invoice) === billingMonthFilter.value)
       ) return;
+      if (fromDate || toDate) {
+        const matchesDate = invoices.some((invoice: any) => {
+          const d = new Date(invoice.createdAt);
+          if (fromDate && d < new Date(`${fromDate}T00:00:00`)) return false;
+          if (toDate && d > new Date(`${toDate}T23:59:59.999`)) return false;
+          return true;
+        });
+        if (!matchesDate) return;
+      }
       const q = searchQuery.trim().replace(/\s+/g, ' ').toLowerCase();
       if (q) {
         const matches = (

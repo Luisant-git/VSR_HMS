@@ -288,13 +288,28 @@ export const buildFeeReconciliation = ({
     outstandingByStudent.get(studentKey)!.push(fee);
   });
 
+  const filteredOutstandingPaymentIds = new Set(
+    filteredFees
+      .filter(fee => isOutstandingPayment(fee) && fee?.id)
+      .map(fee => String(fee.id)),
+  );
+
   outstandingByStudent.forEach(rows => {
     const summary = buildOutstandingSummary(rows);
+    const filteredPaidForStudent = roundMoney(
+      summary.payments.reduce(
+        (sum, p: any) =>
+          p?.id && filteredOutstandingPaymentIds.has(String(p.id))
+            ? sum + (Number(p.amount) || 0)
+            : sum,
+        0,
+      ),
+    );
 
     totalInvoiced = roundMoney(totalInvoiced + summary.original);
-    totalCollected = roundMoney(totalCollected + summary.paid);
+    totalCollected = roundMoney(totalCollected + filteredPaidForStudent);
     outstandingOriginal = roundMoney(outstandingOriginal + summary.original);
-    outstandingPaid = roundMoney(outstandingPaid + summary.paid);
+    outstandingPaid = roundMoney(outstandingPaid + filteredPaidForStudent);
     outstandingRemaining = roundMoney(outstandingRemaining + summary.remaining);
     counts.outstandingInvoices += summary.invoices.length;
     counts.outstandingPayments += summary.payments.length;
