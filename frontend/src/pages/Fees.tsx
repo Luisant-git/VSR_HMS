@@ -1790,7 +1790,22 @@ const Fees = () => {
                       <td>
                         <div className="fees-person">
                           <div className="fees-person-info">
-                            <div className="fees-person-name" title={studentName}>{studentName}</div>
+                            {(() => {
+                              const profileId = fee.student?.manualRegsiName || fee.student?.regNo || fee.student?.id;
+                              return profileId ? (
+                                <button
+                                  type="button"
+                                  className="fees-person-name ui-cell-link"
+                                  title={`View ${studentName} profile`}
+                                  onClick={() => navigate(`/hostellers/profile/${encodeURIComponent(profileId)}`)}
+                                  style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+                                >
+                                  {studentName}
+                                </button>
+                              ) : (
+                                <div className="fees-person-name" title={studentName}>{studentName}</div>
+                              );
+                            })()}
                             <div className="fees-person-meta" title={regNo}>{regNo}</div>
                           </div>
                         </div>
