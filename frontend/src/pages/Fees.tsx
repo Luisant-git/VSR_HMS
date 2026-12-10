@@ -1795,10 +1795,10 @@ const Fees = () => {
                               return profileId ? (
                                 <button
                                   type="button"
-                                  className="fees-person-name ui-cell-link"
+                                  className="fees-person-name"
                                   title={`View ${studentName} profile`}
                                   onClick={() => navigate(`/hostellers/profile/${encodeURIComponent(profileId)}`)}
-                                  style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+                                  style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
                                 >
                                   {studentName}
                                 </button>
