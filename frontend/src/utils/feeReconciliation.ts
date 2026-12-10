@@ -65,6 +65,9 @@ export interface FeeReconciliation {
   outstandingOriginal: number;
   outstandingPaid: number;
   outstandingRemaining: number;
+  /** Total discount applied across confirmed receipts in scope. */
+  discountTotal: number;
+  discountedReceiptCount: number;
   /** Invoices in scope that are not payable yet (billing-cycle rules). */
   notDue: number;
   /** Remaining balance on invoices that have received a partial payment. */
@@ -79,6 +82,14 @@ export interface FeeReconciliation {
   overpayment: number;
   counts: FeeReconciliationCounts;
 }
+
+const parseDiscountAmount = (fee: any): number => {
+  const raw = String(fee?.description || '');
+  const match = raw.match(/(?:^|\|)\s*Discount:\s*([^|]+)/i);
+  if (!match || !match[1].trim()) return 0;
+  const amount = Number(match[1].replace(/[^0-9.]/g, ''));
+  return Number.isFinite(amount) ? roundMoney(amount) : 0;
+};
 
 const categoryOf = (fee: any): FeeCategory => {
   const type = String(fee?.transactionType || '').toUpperCase();
@@ -175,6 +186,8 @@ export const buildFeeReconciliation = ({
   let outstandingOriginal = 0;
   let outstandingPaid = 0;
   let outstandingRemaining = 0;
+  let discountTotal = 0;
+  let discountedReceiptCount = 0;
   let notDue = 0;
   let partialBalance = 0;
   let overpayment = 0;
@@ -205,6 +218,16 @@ export const buildFeeReconciliation = ({
     // historical ledger below; counting them here would duplicate the money.
     if (isOutstandingDescription(fee) || isOutstandingPayment(fee)) {
       visibleStudents.add(getStudentKey(fee));
+      if (isOutstandingPayment(fee) && fee.status === 'COMPLETED') {
+        const paidTime = fee.paidDate || fee.createdAt || fee.updatedAt;
+        if (!paidTime || new Date(paidTime) >= new Date('2026-11-01T00:00:00')) {
+          const disc = parseDiscountAmount(fee);
+          if (disc > 0) {
+            discountTotal = roundMoney(discountTotal + disc);
+            discountedReceiptCount += 1;
+          }
+        }
+      }
       return;
     }
     if (!isFreshCycleApplicable(fee, currentMonthStr, previousMonthStr)) return;
@@ -251,6 +274,11 @@ export const buildFeeReconciliation = ({
       if (categoryOf(fee) === 'fine') {
         fineInvoiced = roundMoney(fineInvoiced + amount);
         fineCollected = roundMoney(fineCollected + amount);
+      }
+      const disc = parseDiscountAmount(fee);
+      if (disc > 0) {
+        discountTotal = roundMoney(discountTotal + disc);
+        discountedReceiptCount += 1;
       }
       counts.completedInvoices += 1;
     } else if (isFeePayableNow(fee, currentMonthStr, previousMonthStr)) {
@@ -344,6 +372,8 @@ export const buildFeeReconciliation = ({
     outstandingOriginal,
     outstandingPaid,
     outstandingRemaining,
+    discountTotal,
+    discountedReceiptCount,
     notDue,
     partialBalance,
     unreconciled,

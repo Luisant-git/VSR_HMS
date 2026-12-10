@@ -41,6 +41,14 @@ const formatPaymentMode = (mode?: string) => {
   return clean === 'ADVANCE_RENT' ? 'Advance Rent' : clean;
 };
 
+const parseDiscountAmount = (fee: any): number => {
+  const raw = String(fee?.description || '');
+  const match = raw.match(/(?:^|\|)\s*Discount:\s*([^|]+)/i);
+  if (!match || !match[1].trim()) return 0;
+  const amount = Number(match[1].replace(/[^0-9.]/g, ''));
+  return Number.isFinite(amount) ? roundMoney(amount) : 0;
+};
+
 const getSimpleFeeName = (fee: any): string => {
   const type = String(fee?.transactionType || '').toUpperCase();
   const desc = String(fee?.description || '').toLowerCase();
@@ -422,6 +430,7 @@ const Fees = () => {
     { value: 'UNPAID', label: 'Unpaid' },
     { value: 'OUTSTANDING', label: 'Outstanding Balance' },
     { value: 'MULTI_MONTH_RENT', label: 'Multi-Month Rent Paid' },
+    { value: 'DISCOUNT', label: 'Discounted' },
   ];
 
   const billingMonthOptions = useMemo(() => {
@@ -506,6 +515,7 @@ const Fees = () => {
         hasMultiMonthAdvance;
     }
     if (filter === 'PARTIAL') match = fee.status === 'PARTIAL';
+    if (filter === 'DISCOUNT') match = fee.status === 'COMPLETED' && parseDiscountAmount(fee) > 0;
 
     if (selectedStudent.value !== 'ALL' && (fee.student?.manualRegsiName || fee.student?.regNo) !== selectedStudent.value) match = false;
 
@@ -794,7 +804,7 @@ const Fees = () => {
       const studentObj = firstInvoice?.student || fees.find(f => getStudentKey(f) === studentKey)?.student;
 
       // Apply active filters
-      if (filter === 'PAID' || filter === 'MULTI_MONTH_RENT' || paymentMethodFilter.value !== 'ALL') return;
+      if (filter === 'PAID' || filter === 'MULTI_MONTH_RENT' || filter === 'DISCOUNT' || paymentMethodFilter.value !== 'ALL') return;
       const studentDisplayId =
         studentObj?.manualRegsiName || studentObj?.regNo || studentKey;
       if (
@@ -1498,6 +1508,29 @@ const Fees = () => {
             <div className="ui-stat-label">Pending Outstanding</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingRemaining)}</div>
             <div className="ui-stat-sub">Outstanding balance after receipts</div>
+          </div>
+        </div>
+        <div
+          className="ui-card ui-stat"
+          style={{
+            cursor: 'pointer',
+            borderColor: filter === 'DISCOUNT' ? '#d97706' : undefined,
+          }}
+          title="Click to filter discounted receipts"
+          onClick={() => {
+            setFilter(current => (current === 'DISCOUNT' ? 'ALL' : 'DISCOUNT'));
+            setPage(1);
+          }}
+        >
+          <div className="ui-stat-icon" style={{ background: '#fef3c7', color: '#d97706' }}>
+            <IndianRupee size={24} />
+          </div>
+          <div>
+            <div className="ui-stat-label">Discount Given</div>
+            <div className="ui-stat-value">{formatMoney(reconciliation.discountTotal)}</div>
+            <div className="ui-stat-sub">
+              {reconciliation.discountedReceiptCount} discounted receipt{reconciliation.discountedReceiptCount === 1 ? '' : 's'}
+            </div>
           </div>
         </div>
       </div>
