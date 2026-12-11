@@ -486,7 +486,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
   };
 
   const displayItems = filteredPayableItems.filter((f: any) => {
-    if (!isFineFee(f)) return true;
+    if (!isStudentMode || !isFineFee(f)) return true;
     const parent = linkedParentOfFine(f);
     if (!parent) return true; // orphan fine stays payable
     return isItemSelected(parent);
@@ -1299,6 +1299,16 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     filteredPayableItems.length > 0 &&
     filteredPayableItems.every((item: any) => isItemSelected(item));
 
+  const toggleFeeItem = (feeId: string) => {
+    setFeeStates(prev => {
+      const currentSelected = prev[feeId]?.selected !== false;
+      return {
+        ...prev,
+        [feeId]: { selected: !currentSelected },
+      };
+    });
+  };
+
   const toggleAllCurrentFees = () => {
     const nextSelected = !allCurrentSelected;
     setFeeStates(() => {
@@ -1624,7 +1634,20 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                         const fineParent = getFineParentType(f);
 
                         return (
-                          <div key={f.id} style={{ display: 'flex', padding: '12px 16px', paddingLeft: fineParent ? '40px' : '16px', borderBottom: isLast ? 'none' : '1px solid #e2e8f0', background: state.selected ? '#ffffff' : '#f8fafc', transition: 'background 0.2s', alignItems: 'flex-start' }}>
+                          <div
+                            key={f.id}
+                            onClick={!isStudentMode ? () => toggleFeeItem(f.id) : undefined}
+                            style={{ display: 'flex', padding: '12px 16px', paddingLeft: fineParent ? '40px' : '16px', borderBottom: isLast ? 'none' : '1px solid #e2e8f0', background: state.selected ? '#ffffff' : '#f8fafc', transition: 'background 0.2s', alignItems: 'flex-start', cursor: !isStudentMode ? 'pointer' : 'default' }}
+                          >
+                            {!isStudentMode && (
+                              <input
+                                type="checkbox"
+                                checked={state.selected}
+                                onChange={(e) => { e.stopPropagation(); toggleFeeItem(f.id); }}
+                                onClick={(e) => e.stopPropagation()}
+                                style={{ width: '16px', height: '16px', marginTop: '3px', marginRight: '12px', cursor: 'pointer', accentColor: '#2563eb', flexShrink: 0 }}
+                              />
+                            )}
                             <div style={{ flex: 1 }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                                 <span style={{ fontWeight: 600, color: state.selected ? '#0f172a' : '#64748b', fontSize: '14px' }}>
