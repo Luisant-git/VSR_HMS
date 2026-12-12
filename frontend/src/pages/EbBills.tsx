@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { Calculator, History, X, FileSpreadsheet, Pencil, /* Trash2, */ RotateCcw, Save, SquarePen, Wind } from 'lucide-react';
 import Select from 'react-select';
@@ -413,6 +413,26 @@ const EbBills = () => {
     };
   };
 
+  const roomStudentCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    rooms.forEach((room: any) => {
+      const activeCount = Array.isArray(room?.students)
+        ? room.students.filter((s: any) => s.status !== 'Vacated').length
+        : (Number(room?.occupiedCount) || 0);
+      if (room?.id) map.set(room.id, activeCount);
+    });
+    return map;
+  }, [rooms]);
+
+  const getBillStudentCount = (bill: any) => {
+    const totalAmt = Number(bill?.totalAmount || 0);
+    const perHead = Number(bill?.perStudentShare || 0);
+    if (totalAmt > 0 && perHead > 0) {
+      return Math.max(1, Math.round(totalAmt / perHead));
+    }
+    return roomStudentCountMap.get(bill?.roomNo) ?? 0;
+  };
+
   const handleExportExcel = async () => {
     try {
       setIsExporting(true);
@@ -425,7 +445,7 @@ const EbBills = () => {
       if (all.length === 0) { toast.info('No EB bills to export'); return; }
 
       const columns = [
-        'Room', 'Block', 'Cycle',
+        'Room', 'Block', 'No. of Students', 'Cycle',
         'AC Prev', 'AC Curr', 'AC Units', 'AC Amount',
         'Normal Prev', 'Normal Curr', 'Normal Units', 'Normal Amount',
         'Units', 'Total bill', 'Per head share',
@@ -441,9 +461,11 @@ const EbBills = () => {
 
       const rows: Array<Record<string, any>> = sortedForExport.map((bill: any) => {
         const meter = getMeterValues(bill);
+        const noOfStudents = getBillStudentCount(bill);
         return {
           Room: bill.roomNo,
           Block: getRoomBlock(bill),
+          'No. of Students': noOfStudents,
           Cycle: bill.billingCycle,
           'AC Prev': meter.hasAc ? Number(meter.acPrev.toFixed(1)) : '',
           'AC Curr': meter.hasAc ? Number(meter.acCurr.toFixed(1)) : '',
@@ -684,11 +706,12 @@ const EbBills = () => {
             ) : (
               <table className="data-table eb-bills-history-table" style={{ width: '100%', minWidth: 0, tableLayout: 'fixed', fontSize: '12px', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <colgroup>
-                  {Array.from({ length: 8 }, (_, index) => <col key={index} style={{ width: '12.5%' }} />)}
+                  {Array.from({ length: 9 }, (_, index) => <col key={index} style={{ width: '11.11%' }} />)}
                 </colgroup>
                 <thead>
                   <tr style={{ background: '#f8fafc', color: '#475569', fontSize: '12px', letterSpacing: '0.02em' }}>
                     <th style={{ padding: '6px 6px' }}>Room</th>
+                    <th style={{ padding: '6px 6px' }}>Students</th>
                     <th style={{ padding: '6px 6px' }}>Cycle</th>
                     <th style={{ padding: '4px 6px', whiteSpace: 'normal', minWidth: 0, lineHeight: 1 }}>
                       <span style={{ display: 'block' }}>Previous</span>
@@ -712,6 +735,7 @@ const EbBills = () => {
                     return (
                       <tr key={bill.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '8px 6px', fontWeight: 600, color: '#1e293b', overflowWrap: 'anywhere' }}>{bill.roomNo}</td>
+                        <td style={{ padding: '8px 6px', fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>{getBillStudentCount(bill)}</td>
                         <td style={{ padding: '8px 6px', overflowWrap: 'anywhere' }}><span style={{ background: '#f1f5f9', padding: '3px 4px', borderRadius: '4px', fontSize: '11px', fontWeight: 600 }}>{bill.billingCycle}</span></td>
                         {[readings.previous, readings.current].map((columnReadings, columnIndex) => (
                           <td key={columnIndex} style={{ padding: '8px 6px', color: '#64748b', fontSize: '11px', overflowWrap: 'anywhere' }}>
@@ -738,7 +762,7 @@ const EbBills = () => {
                     );
                   })}
                   {billingHistory.length === 0 && (
-                    <tr><td colSpan={8} style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>No billing history found</td></tr>
+                    <tr><td colSpan={9} style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>No billing history found</td></tr>
                   )}
                 </tbody>
               </table>
