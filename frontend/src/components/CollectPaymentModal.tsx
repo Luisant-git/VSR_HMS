@@ -1487,7 +1487,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                       />
                     </>
                   )}
-                  {loadingFineQuote ? (
+                  {hasFineItems && (loadingFineQuote ? (
                     <div style={{ marginTop: allowPaymentDate ? '8px' : 0, fontSize: '13px', color: '#64748b' }}>Checking late fine…</div>
                   ) : fineQuoteError ? (
                     <div role="alert" style={{ marginTop: allowPaymentDate ? '8px' : 0, fontSize: '13px', color: '#b91c1c' }}>{fineQuoteError}</div>
@@ -1577,7 +1577,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
                         <div style={{ fontSize: '12px', color: '#64748b' }}>— no overdue fine</div>
                       )}
                     </div>
-                  ) : null}
+                  ) : null)}
                 </div>
               )}
 
