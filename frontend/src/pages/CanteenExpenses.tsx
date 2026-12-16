@@ -277,9 +277,9 @@ export default function CanteenExpenses() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 340px) 1fr', gap: '20px', alignItems: 'start' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'flex-start' }}>
         {/* Left Panel: Log New Expense */}
-        <div style={{ background: 'white', borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}>
+        <div style={{ flex: '1 1 320px', minWidth: '280px', background: 'white', borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}>
           <div style={{ background: '#0F172A', color: 'white', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Briefcase size={16} color="#60A5FA" />
             <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
@@ -366,7 +366,7 @@ export default function CanteenExpenses() {
         </div>
 
         {/* Right Panel: Expense Log History */}
-        <div style={{ background: 'white', borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}>
+        <div style={{ flex: '2 1 540px', minWidth: 0, width: '100%', background: 'white', borderRadius: '8px', border: '1px solid #E5E7EB', boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0F172A', textTransform: 'uppercase' }}>
               EXPENSE LOG HISTORY

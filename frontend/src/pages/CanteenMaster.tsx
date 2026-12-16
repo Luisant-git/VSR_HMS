@@ -570,7 +570,7 @@ export default function CanteenMaster() {
           { id: 'purchase-entry', label: 'Purchase Entry', icon: <ShoppingCart size={16} />, highlight: true, permKey: 'canteen_purchase_entry' },
           { id: 'supplier-payments', label: 'Supplier Payments', icon: <FileText size={16} />, highlight: true, permKey: 'canteen_supplier_payments' },
           { id: 'purchase-reports', label: 'Purchase Reports', icon: <FileText size={16} />, permKey: 'canteen_purchase_reports' }
-        ].filter(tab => !permissions || permissions[tab.permKey] === true).map(tab => (
+        ].filter(tab => !permissions || permissions[tab.permKey] === true || permissions.canteen_master === true).map(tab => (
           <button
             key={tab.id}
             onClick={() => {
