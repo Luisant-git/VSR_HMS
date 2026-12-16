@@ -419,6 +419,7 @@ model CanteenPaymentMode {
   name      String            @unique
   isSystem  Boolean           @default(false)
   purchases CanteenPurchase[]
+  expenses  CanteenExpense[]
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 }
@@ -504,6 +505,31 @@ model CanteenSupplierPayment {
   remarks       String?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
+}
+
+model CanteenExpenseCategory {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  expenses    CanteenExpense[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model CanteenExpense {
+  id                String                 @id @default(uuid())
+  date              DateTime               @default(now())
+  expenseCategoryId String
+  category          CanteenExpenseCategory @relation(fields: [expenseCategoryId], references: [id], onDelete: Restrict)
+  amount            Float                  @default(0.0)
+  paymentModeId     String
+  paymentMode       CanteenPaymentMode     @relation(fields: [paymentModeId], references: [id], onDelete: Restrict)
+  notes             String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([date])
+  @@index([expenseCategoryId])
 }
 
 // ---------------------------------------------------------

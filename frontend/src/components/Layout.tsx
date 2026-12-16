@@ -35,6 +35,7 @@ const CANTEEN_PERMISSIONS = [
   'canteen_units',
   'canteen_suppliers',
   'canteen_payment_modes',
+  'canteen_expense_categories',
   'canteen_purchase_entry',
   'canteen_purchase_reports',
   'canteen_supplier_payments',
@@ -106,6 +107,8 @@ const NAV_SECTIONS: NavSection[] = [
     icon: <ConciergeBell size={18} />,
     children: [
       { label: 'Canteen Master', to: '/canteen', perm: CANTEEN_PERMISSIONS },
+      { label: 'Expenses', to: '/canteen-expenses', perm: ['canteen_expenses', 'canteen_master'] },
+      { label: 'Expense Report', to: '/canteen-expense-report', perm: ['canteen_expense_reports', 'canteen_master'] },
       { label: 'Kitchen Construction', to: '/kitchen-construction', perm: ['kitchen_construction'] },
       { label: 'Stock Report', to: '/kitchen-stock-report', perm: ['stock_report'] },
     ],

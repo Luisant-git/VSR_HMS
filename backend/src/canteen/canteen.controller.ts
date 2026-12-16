@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
 import { CanteenService } from './canteen.service';
 
 @Controller('canteen')
@@ -224,5 +224,68 @@ export class CanteenController {
     remarks?: string;
   }) {
     return this.canteenService.createSupplierPayment(body);
+  }
+
+  // ---------------------------------------------------------
+  // EXPENSE CATEGORIES
+  // ---------------------------------------------------------
+  @Get('expense-categories')
+  getExpenseCategories() {
+    return this.canteenService.getExpenseCategories();
+  }
+
+  @Post('expense-categories')
+  createExpenseCategory(@Body() body: { name: string; description?: string }) {
+    return this.canteenService.createExpenseCategory(body);
+  }
+
+  @Put('expense-categories/:id')
+  updateExpenseCategory(@Param('id') id: string, @Body() body: { name?: string; description?: string }) {
+    return this.canteenService.updateExpenseCategory(id, body);
+  }
+
+  @Delete('expense-categories/:id')
+  deleteExpenseCategory(@Param('id') id: string) {
+    return this.canteenService.deleteExpenseCategory(id);
+  }
+
+  // ---------------------------------------------------------
+  // EXPENSES
+  // ---------------------------------------------------------
+  @Get('expenses')
+  getExpenses(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.canteenService.getExpenses({ startDate, endDate, categoryId, search });
+  }
+
+  @Post('expenses')
+  createExpense(@Body() body: {
+    date?: string;
+    expenseCategoryId: string;
+    amount: number;
+    paymentModeId: string;
+    notes?: string;
+  }) {
+    return this.canteenService.createExpense(body);
+  }
+
+  @Put('expenses/:id')
+  updateExpense(@Param('id') id: string, @Body() body: {
+    date?: string;
+    expenseCategoryId?: string;
+    amount?: number;
+    paymentModeId?: string;
+    notes?: string;
+  }) {
+    return this.canteenService.updateExpense(id, body);
+  }
+
+  @Delete('expenses/:id')
+  deleteExpense(@Param('id') id: string) {
+    return this.canteenService.deleteExpense(id);
   }
 }

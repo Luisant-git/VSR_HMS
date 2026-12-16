@@ -74,6 +74,9 @@ const MenuPermission = () => {
       canteen_units: false,
       canteen_suppliers: false,
       canteen_payment_modes: false,
+      canteen_expense_categories: false,
+      canteen_expenses: false,
+      canteen_expense_reports: false,
       canteen_purchase_entry: false,
       canteen_purchase_reports: false,
       canteen_supplier_payments: false,
@@ -176,7 +179,7 @@ const MenuPermission = () => {
                             const allKeys = [
                               'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
                               'hostel_blocks', 'rooms_master', 'eb_bills',
-                              'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
+                              'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                               'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'
                             ];
 
@@ -198,7 +201,7 @@ const MenuPermission = () => {
                               { name: 'Biometric', keys: ['biometric_attendance'] },
                               { name: 'Rooms', keys: ['hostel_blocks', 'rooms_master', 'eb_bills'] },
                               { name: 'Staff', keys: ['staff_master', 'staff_attendance', 'staff_salary'] },
-                              { name: 'Canteen', keys: ['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'] },
+                              { name: 'Canteen', keys: ['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'] },
                               { name: 'Master', keys: ['colleges', 'fine_master'] },
                               // User Management / Menu Permission belong to the Developer role only
                               { name: 'Settings', keys: ['mess_deduction', 'system_settings'] },
@@ -250,7 +253,7 @@ const MenuPermission = () => {
                     checked={
                       ['dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
                        'hostel_blocks', 'rooms_master', 'eb_bills',
-                       'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
+                       'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                        'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'].every(id => editData[id])
                     } 
                     onChange={(e) => {
@@ -258,7 +261,7 @@ const MenuPermission = () => {
                       const allKeys = [
                         'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
                         'hostel_blocks', 'rooms_master', 'eb_bills',
-                        'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
+                        'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                         'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'
                       ];
                       setEditData((prev: any) => {
@@ -381,13 +384,13 @@ const MenuPermission = () => {
                 {/* Canteen */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'].every(id => editData[id])} onChange={() => toggleGroup(['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'])} style={{ width: '16px', height: '16px', accentColor: '#0066ff', cursor: 'pointer', margin: 0, marginRight: '8px' }} />
+                    <input type="checkbox" checked={['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'].every(id => editData[id])} onChange={() => toggleGroup(['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'])} style={{ width: '16px', height: '16px', accentColor: '#0066ff', cursor: 'pointer', margin: 0, marginRight: '8px' }} />
                     <span style={{ fontSize: '16px', fontWeight: 500, color: '#0f172a' }}>Canteen</span>
                   </label>
                   <div style={{ marginLeft: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments'].every(id => editData[id])} onChange={() => toggleGroup(['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments'])} style={{ width: '16px', height: '16px', accentColor: '#0066ff', cursor: 'pointer', margin: 0, marginRight: '8px' }} />
+                        <input type="checkbox" checked={['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments'].every(id => editData[id])} onChange={() => toggleGroup(['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments'])} style={{ width: '16px', height: '16px', accentColor: '#0066ff', cursor: 'pointer', margin: 0, marginRight: '8px' }} />
                         <span style={{ fontWeight: 500, color: '#334155', fontSize: '15px' }}>Canteen Master</span>
                       </label>
                       <div style={{ marginLeft: '24px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -397,6 +400,9 @@ const MenuPermission = () => {
                           { id: 'canteen_units', label: 'Units' },
                           { id: 'canteen_suppliers', label: 'Suppliers' },
                           { id: 'canteen_payment_modes', label: 'Payment Modes' },
+                          { id: 'canteen_expense_categories', label: 'Expense Categories' },
+                          { id: 'canteen_expenses', label: 'Expenses' },
+                          { id: 'canteen_expense_reports', label: 'Expense Report' },
                           { id: 'canteen_purchase_entry', label: 'Purchase Entry' },
                           { id: 'canteen_purchase_reports', label: 'Purchase Reports' },
                           { id: 'canteen_supplier_payments', label: 'Supplier Payments' }

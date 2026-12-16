@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import {
   applyStockMovement,
@@ -768,5 +768,168 @@ export class CanteenService {
         supplier: true
       }
     });
+  }
+
+  // ---------------------------------------------------------
+  // EXPENSE CATEGORIES
+  // ---------------------------------------------------------
+  async getExpenseCategories() {
+    return this.prisma.canteenExpenseCategory.findMany({
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async createExpenseCategory(data: { name: string; description?: string }) {
+    const name = data.name?.trim();
+    if (!name) throw new BadRequestException('Category name is required');
+    const existing = await this.prisma.canteenExpenseCategory.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' } },
+    });
+    if (existing) throw new ConflictException(`Expense category '${name}' already exists.`);
+    return this.prisma.canteenExpenseCategory.create({
+      data: {
+        name,
+        description: data.description?.trim() || null,
+      },
+    });
+  }
+
+  async updateExpenseCategory(id: string, data: { name?: string; description?: string }) {
+    const existing = await this.prisma.canteenExpenseCategory.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Expense category not found');
+
+    const name = data.name !== undefined ? data.name.trim() : existing.name;
+    if (!name) throw new BadRequestException('Category name cannot be empty');
+
+    if (name.toLowerCase() !== existing.name.toLowerCase()) {
+      const dup = await this.prisma.canteenExpenseCategory.findFirst({
+        where: { name: { equals: name, mode: 'insensitive' }, NOT: { id } },
+      });
+      if (dup) throw new ConflictException(`Expense category '${name}' already exists.`);
+    }
+
+    return this.prisma.canteenExpenseCategory.update({
+      where: { id },
+      data: {
+        name,
+        description: data.description !== undefined ? (data.description?.trim() || null) : existing.description,
+      },
+    });
+  }
+
+  async deleteExpenseCategory(id: string) {
+    const count = await this.prisma.canteenExpense.count({ where: { expenseCategoryId: id } });
+    if (count > 0) {
+      throw new BadRequestException('Cannot delete expense category that has recorded expenses.');
+    }
+    return this.prisma.canteenExpenseCategory.delete({ where: { id } });
+  }
+
+  // ---------------------------------------------------------
+  // EXPENSES
+  // ---------------------------------------------------------
+  async getExpenses(filters?: { startDate?: string; endDate?: string; categoryId?: string; search?: string }) {
+    const where: any = {};
+
+    if (filters?.startDate || filters?.endDate) {
+      where.date = {};
+      if (filters.startDate) {
+        where.date.gte = new Date(`${filters.startDate}T00:00:00.000Z`);
+      }
+      if (filters.endDate) {
+        where.date.lte = new Date(`${filters.endDate}T23:59:59.999Z`);
+      }
+    }
+
+    if (filters?.categoryId) {
+      where.expenseCategoryId = filters.categoryId;
+    }
+
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { notes: { contains: q, mode: 'insensitive' } },
+        { category: { name: { contains: q, mode: 'insensitive' } } },
+        { paymentMode: { name: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    return this.prisma.canteenExpense.findMany({
+      where,
+      include: {
+        category: true,
+        paymentMode: true,
+      },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createExpense(data: {
+    date?: string;
+    expenseCategoryId: string;
+    amount: number;
+    paymentModeId: string;
+    notes?: string;
+  }) {
+    if (!data.expenseCategoryId) throw new BadRequestException('Expense category is required');
+    if (!data.paymentModeId) throw new BadRequestException('Payment mode is required');
+    const amount = Number(data.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Amount must be greater than 0');
+    }
+
+    return this.prisma.canteenExpense.create({
+      data: {
+        date: data.date ? new Date(`${data.date.substring(0, 10)}T00:00:00.000Z`) : new Date(),
+        expenseCategoryId: data.expenseCategoryId,
+        amount,
+        paymentModeId: data.paymentModeId,
+        notes: data.notes?.trim() || null,
+      },
+      include: {
+        category: true,
+        paymentMode: true,
+      },
+    });
+  }
+
+  async updateExpense(
+    id: string,
+    data: {
+      date?: string;
+      expenseCategoryId?: string;
+      amount?: number;
+      paymentModeId?: string;
+      notes?: string;
+    },
+  ) {
+    const existing = await this.prisma.canteenExpense.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Expense record not found');
+
+    const amount = data.amount !== undefined ? Number(data.amount) : existing.amount;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Amount must be greater than 0');
+    }
+
+    return this.prisma.canteenExpense.update({
+      where: { id },
+      data: {
+        date: data.date ? new Date(`${data.date.substring(0, 10)}T00:00:00.000Z`) : existing.date,
+        expenseCategoryId: data.expenseCategoryId || existing.expenseCategoryId,
+        amount,
+        paymentModeId: data.paymentModeId || existing.paymentModeId,
+        notes: data.notes !== undefined ? (data.notes?.trim() || null) : existing.notes,
+      },
+      include: {
+        category: true,
+        paymentMode: true,
+      },
+    });
+  }
+
+  async deleteExpense(id: string) {
+    const existing = await this.prisma.canteenExpense.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Expense record not found');
+    return this.prisma.canteenExpense.delete({ where: { id } });
   }
 }

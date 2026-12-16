@@ -221,4 +221,68 @@ export const CanteenAPI = {
     });
     return handleResponse(res);
   },
+
+  // Expense Categories
+  getExpenseCategories: async () => {
+    const res = await fetch(`${API_URL}/canteen/expense-categories`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+  createExpenseCategory: async (data: { name: string; description?: string }) => {
+    const res = await fetch(`${API_URL}/canteen/expense-categories`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data)
+    });
+    return handleResponse(res);
+  },
+  updateExpenseCategory: async (id: string, data: { name?: string; description?: string }) => {
+    const res = await fetch(`${API_URL}/canteen/expense-categories/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data)
+    });
+    return handleResponse(res);
+  },
+  deleteExpenseCategory: async (id: string) => {
+    const res = await fetch(`${API_URL}/canteen/expense-categories/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
+
+  // Expenses
+  getExpenses: async (params?: { startDate?: string; endDate?: string; categoryId?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    if (params?.categoryId) qs.set('categoryId', params.categoryId);
+    if (params?.search) qs.set('search', params.search);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(`${API_URL}/canteen/expenses${queryStr}`, { headers: getHeaders() });
+    return handleResponse(res);
+  },
+  createExpense: async (data: { date?: string; expenseCategoryId: string; amount: number; paymentModeId: string; notes?: string }) => {
+    const res = await fetch(`${API_URL}/canteen/expenses`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data)
+    });
+    return handleResponse(res);
+  },
+  updateExpense: async (id: string, data: { date?: string; expenseCategoryId?: string; amount?: number; paymentModeId?: string; notes?: string }) => {
+    const res = await fetch(`${API_URL}/canteen/expenses/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data)
+    });
+    return handleResponse(res);
+  },
+  deleteExpense: async (id: string) => {
+    const res = await fetch(`${API_URL}/canteen/expenses/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    return handleResponse(res);
+  },
 };

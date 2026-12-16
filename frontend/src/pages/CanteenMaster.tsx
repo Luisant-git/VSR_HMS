@@ -41,10 +41,11 @@ const MASTER_TABLE_COLUMNS: Record<string, number> = {
   units: 3,
   suppliers: 4,
   'payment-modes': 3,
+  'expense-categories': 3,
 };
 
 export default function CanteenMaster() {
-  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'units' | 'suppliers' | 'payment-modes' | 'purchase-entry' | 'purchase-reports' | 'supplier-payments'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'units' | 'suppliers' | 'payment-modes' | 'expense-categories' | 'purchase-entry' | 'purchase-reports' | 'supplier-payments'>('products');
 
   const [permissions, setPermissions] = useState<any>(null);
 
@@ -72,6 +73,7 @@ export default function CanteenMaster() {
         { id: 'units', permKey: 'canteen_units' },
         { id: 'suppliers', permKey: 'canteen_suppliers' },
         { id: 'payment-modes', permKey: 'canteen_payment_modes' },
+        { id: 'expense-categories', permKey: 'canteen_expense_categories' },
         { id: 'purchase-entry', permKey: 'canteen_purchase_entry' },
         { id: 'supplier-payments', permKey: 'canteen_supplier_payments' },
         { id: 'purchase-reports', permKey: 'canteen_purchase_reports' }
@@ -92,6 +94,7 @@ export default function CanteenMaster() {
   const [units, setUnits] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [paymentModes, setPaymentModes] = useState<any[]>([]);
+  const [expenseCategories, setExpenseCategories] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
 
   // Search & Layout filter & Pagination
@@ -112,7 +115,7 @@ export default function CanteenMaster() {
 
   // Master Modals & Forms
   const [showModal, setShowModal] = useState(false);
-  const [modalType, setModalType] = useState<'product' | 'category' | 'unit' | 'supplier' | 'payment-mode'>('product');
+  const [modalType, setModalType] = useState<'product' | 'category' | 'unit' | 'supplier' | 'payment-mode' | 'expense-category'>('product');
   const [editingItem, setEditingItem] = useState<any>(null);
   const [formData, setFormData] = useState<any>({});
 
@@ -137,24 +140,26 @@ export default function CanteenMaster() {
   ]);
 
   // Helper to map tab name to modal type safely
-  const getModalType = (tab: string): 'product' | 'category' | 'unit' | 'supplier' | 'payment-mode' => {
+  const getModalType = (tab: string): 'product' | 'category' | 'unit' | 'supplier' | 'payment-mode' | 'expense-category' => {
     if (tab === 'categories') return 'category';
     if (tab === 'products') return 'product';
     if (tab === 'units') return 'unit';
     if (tab === 'suppliers') return 'supplier';
     if (tab === 'payment-modes') return 'payment-mode';
+    if (tab === 'expense-categories') return 'expense-category';
     return 'product';
   };
 
   const loadAllData = async () => {
     setLoading(true);
     try {
-      const [prods, cats, unts, supps, pmodes, purcs] = await Promise.all([
+      const [prods, cats, unts, supps, pmodes, expCats, purcs] = await Promise.all([
         CanteenAPI.getProducts(),
         CanteenAPI.getCategories(),
         CanteenAPI.getUnits(),
         CanteenAPI.getSuppliers(),
         CanteenAPI.getPaymentModes(),
+        CanteenAPI.getExpenseCategories(),
         CanteenAPI.getPurchases(),
       ]);
       setProducts(prods);
@@ -162,6 +167,7 @@ export default function CanteenMaster() {
       setUnits(unts);
       setSuppliers(supps);
       setPaymentModes(pmodes);
+      setExpenseCategories(expCats);
       setPurchases(purcs);
     } catch (e: any) {
       console.error('Failed to load canteen data.', e);
@@ -220,6 +226,8 @@ export default function CanteenMaster() {
       );
     } else if (activeTab === 'payment-modes') {
       list = paymentModes.filter(pm => !q || pm.name.toLowerCase().includes(q));
+    } else if (activeTab === 'expense-categories') {
+      list = expenseCategories.filter(ec => !q || ec.name.toLowerCase().includes(q) || (ec.description && ec.description.toLowerCase().includes(q)));
     }
     const totalItems = list.length;
     const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -455,25 +463,29 @@ export default function CanteenMaster() {
   // Save Master Item from Form or Modal
   const handleSaveMaster = async (e: React.FormEvent) => {
     e.preventDefault();
+    const targetType = showModal ? modalType : getModalType(activeTab);
     try {
-      if (modalType === 'product') {
+      if (targetType === 'product') {
         if (editingItem) await CanteenAPI.updateProduct(editingItem.id, formData);
         else await CanteenAPI.createProduct(formData);
-      } else if (modalType === 'category') {
+      } else if (targetType === 'category') {
         if (editingItem) await CanteenAPI.updateCategory(editingItem.id, formData);
         else await CanteenAPI.createCategory(formData);
-      } else if (modalType === 'unit') {
+      } else if (targetType === 'unit') {
         if (editingItem) await CanteenAPI.updateUnit(editingItem.id, formData);
         else await CanteenAPI.createUnit(formData);
-      } else if (modalType === 'supplier') {
+      } else if (targetType === 'supplier') {
         if (editingItem) await CanteenAPI.updateSupplier(editingItem.id, formData);
         else await CanteenAPI.createSupplier(formData);
-      } else if (modalType === 'payment-mode') {
+      } else if (targetType === 'payment-mode') {
         if (editingItem) await CanteenAPI.updatePaymentMode(editingItem.id, formData);
         else await CanteenAPI.createPaymentMode(formData);
+      } else if (targetType === 'expense-category') {
+        if (editingItem) await CanteenAPI.updateExpenseCategory(editingItem.id, formData);
+        else await CanteenAPI.createExpenseCategory(formData);
       }
 
-      toast.success(`${modalType.toUpperCase()} saved successfully!`);
+      toast.success(`${targetType.replace('-', ' ').toUpperCase()} saved successfully!`);
       setShowModal(false);
       setEditingItem(null);
       setFormData({});
@@ -504,6 +516,7 @@ export default function CanteenMaster() {
           else if (type === 'unit') await CanteenAPI.deleteUnit(id);
           else if (type === 'supplier') await CanteenAPI.deleteSupplier(id);
           else if (type === 'payment-mode') await CanteenAPI.deletePaymentMode(id);
+          else if (type === 'expense-category') await CanteenAPI.deleteExpenseCategory(id);
           else if (type === 'purchase') await CanteenAPI.deletePurchase(id);
 
           toast.success(isPurchase ? `Purchase deleted & product cost reversed!` : `Deleted successfully!`);
@@ -553,6 +566,7 @@ export default function CanteenMaster() {
           { id: 'units', label: 'Units', icon: <Scale size={16} />, permKey: 'canteen_units' },
           { id: 'suppliers', label: 'Suppliers', icon: <Truck size={16} />, permKey: 'canteen_suppliers' },
           { id: 'payment-modes', label: 'Payment Modes', icon: <CreditCard size={16} />, permKey: 'canteen_payment_modes' },
+          { id: 'expense-categories', label: 'Expense Categories', icon: <List size={16} />, permKey: 'canteen_expense_categories' },
           { id: 'purchase-entry', label: 'Purchase Entry', icon: <ShoppingCart size={16} />, highlight: true, permKey: 'canteen_purchase_entry' },
           { id: 'supplier-payments', label: 'Supplier Payments', icon: <FileText size={16} />, highlight: true, permKey: 'canteen_supplier_payments' },
           { id: 'purchase-reports', label: 'Purchase Reports', icon: <FileText size={16} />, permKey: 'canteen_purchase_reports' }
@@ -714,6 +728,37 @@ export default function CanteenMaster() {
                   </div>
                 )}
 
+                {/* Expense Category Form */}
+                {activeTab === 'expense-categories' && (
+                  <>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1F2937', marginBottom: '4px' }}>
+                        Category Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Gas, Vegetables, Maintenance, Salary"
+                        value={formData.name || ''}
+                        onChange={e => setFormData({ ...formData, name: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '13px', outline: 'none' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1F2937', marginBottom: '4px' }}>
+                        Description
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Optional description..."
+                        value={formData.description || ''}
+                        onChange={e => setFormData({ ...formData, description: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '13px', outline: 'none', resize: 'vertical' }}
+                      />
+                    </div>
+                  </>
+                )}
+
                 {/* Products Form */}
                 {activeTab === 'products' && (
                   <>
@@ -856,6 +901,7 @@ export default function CanteenMaster() {
                   {activeTab === 'units' && `${units.length} Units`}
                   {activeTab === 'suppliers' && `${suppliers.length} Suppliers`}
                   {activeTab === 'payment-modes' && `${paymentModes.length} Payment Modes`}
+                  {activeTab === 'expense-categories' && `${expenseCategories.length} Expense Categories`}
                 </span>
               </div>
 
@@ -955,6 +1001,9 @@ export default function CanteenMaster() {
                     {activeTab === 'payment-modes' && (
                       <th style={{ padding: '10px 14px', borderRight: '1px solid #334155' }}>Type</th>
                     )}
+                    {activeTab === 'expense-categories' && (
+                      <th style={{ padding: '10px 14px', borderRight: '1px solid #334155' }}>Description</th>
+                    )}
                     <th style={{ padding: '10px 14px', textAlign: 'center', width: '130px' }}>Actions</th>
                   </tr>
                 </thead>
@@ -1046,6 +1095,19 @@ export default function CanteenMaster() {
                         {!pm.isSystem && (
                           <button onClick={() => handleDeleteItem('payment-mode', pm.id, pm.name)} style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #EF4444', background: '#FEF2F2', color: '#EF4444', cursor: 'pointer' }}><Trash2 size={14} /></button>
                         )}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {/* Expense Categories List */}
+                  {!loading && activeTab === 'expense-categories' && getActiveTabData().paginatedList.map((ec, idx) => (
+                    <tr key={ec.id} style={{ borderBottom: '1px solid #E5E7EB', background: idx % 2 === 0 ? '#F9F9F9' : '#FFFFFF' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 700, color: '#3B82F6' }}>{ec.name}</td>
+                      <td style={{ padding: '10px 14px', color: '#64748B' }}>{ec.description || '-'}</td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <button onClick={() => { setViewMasterItem(ec); setViewMasterType('Expense Category'); }} style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #10B981', background: '#ECFDF5', color: '#10B981', marginRight: '6px', cursor: 'pointer' }}><Eye size={14} /></button>
+                        <button onClick={() => { setEditingItem(ec); setFormData({ ...ec }); }} style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #3B82F6', background: '#EFF6FF', color: '#3B82F6', marginRight: '6px', cursor: 'pointer' }}><Edit size={14} /></button>
+                        <button onClick={() => handleDeleteItem('expense-category', ec.id, ec.name)} style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #EF4444', background: '#FEF2F2', color: '#EF4444', cursor: 'pointer' }}><Trash2 size={14} /></button>
                       </td>
                     </tr>
                   ))}

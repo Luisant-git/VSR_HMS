@@ -30,6 +30,8 @@ import StudentAdmissionForm from './pages/StudentAdmissionForm';
 import MessDeductionMaster from './pages/MessDeductionMaster';
 import SystemSettings from './pages/SystemSettings';
 import CanteenMaster from './pages/CanteenMaster';
+import CanteenExpenses from './pages/CanteenExpenses';
+import CanteenExpenseReport from './pages/CanteenExpenseReport';
 import PublicStudentId from './pages/PublicStudentId';
 import PolicyPage from './pages/PolicyPage';
 import { MessAttendanceReport } from './pages/MessAttendanceReport';
@@ -154,6 +156,8 @@ function App() {
           <Route path="staff-attendance" element={<StaffAttendance />} />
           <Route path="kitchen-construction" element={<KitchenConstruction />} />
           <Route path="kitchen-stock-report" element={<KitchenStockReport />} />
+          <Route path="canteen-expenses" element={<CanteenExpenses />} />
+          <Route path="canteen-expense-report" element={<CanteenExpenseReport />} />
           <Route path="admin" element={<ComingSoon title="Admin" />} />
           <Route path="*" element={<NotFound />} />
         </Route>
