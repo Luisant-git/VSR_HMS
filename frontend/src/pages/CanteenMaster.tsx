@@ -643,7 +643,7 @@ export default function CanteenMaster() {
                       <input
                         type="text"
                         required
-                        placeholder="e.g. Kilogram, Liter, Piece"
+                        placeholder="e.g. Kilogram, Litre, Piece"
                         value={formData.name || ''}
                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                         style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '13px', outline: 'none' }}
@@ -1509,7 +1509,7 @@ export default function CanteenMaster() {
               {modalType === 'unit' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>Unit Name * (e.g. Kilogram, Liter)</label>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>Unit Name * (e.g. Kilogram, Litre)</label>
                     <input type="text" required value={formData.name || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
                   </div>
                   <div>

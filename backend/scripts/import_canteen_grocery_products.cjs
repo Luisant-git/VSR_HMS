@@ -100,9 +100,17 @@ async function getOrCreateCategory(name) {
   return existing;
 }
 
+const UNIT_ALIASES = {
+  gm: 'Gram',
+  gram: 'Gram',
+  liter: 'Litre',
+  litre: 'Litre',
+};
+
 async function getOrCreateUnit(name) {
-  const clean = String(name || '').trim();
-  if (!clean) return null;
+  const raw = String(name || '').trim();
+  if (!raw) return null;
+  const clean = UNIT_ALIASES[raw.toLowerCase()] || raw;
   let existing = await prisma.canteenUnit.findFirst({
     where: {
       OR: [
