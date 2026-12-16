@@ -199,29 +199,32 @@ export default function CanteenMaster() {
   // Paginated Data Helpers
   const getActiveTabData = () => {
     let list: any[] = [];
+    const q = searchTerm.trim().toLowerCase();
     if (activeTab === 'products') {
       list = products.filter(p => {
-        const matchSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) || (p.code && p.code.toLowerCase().includes(searchTerm.toLowerCase()));
+        const matchSearch = !q || p.name.toLowerCase().includes(q) || (p.code && p.code.toLowerCase().includes(q));
         const matchCategory = filterCategory ? (p.categoryId === filterCategory || (p.category && p.category.id === filterCategory)) : true;
         const matchStatus = filterStatus ? p.status === filterStatus : true;
         return matchSearch && matchCategory && matchStatus;
       });
     } else if (activeTab === 'categories') {
-      list = categories.filter(c => c.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      list = categories.filter(c => !q || c.name.toLowerCase().includes(q));
     } else if (activeTab === 'units') {
-      list = units.filter(u => u.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      list = units.filter(u => !q || u.name.toLowerCase().includes(q));
     } else if (activeTab === 'suppliers') {
       list = suppliers.filter(s =>
-        s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.phone && s.phone.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (s.gstNo && s.gstNo.toLowerCase().includes(searchTerm.toLowerCase()))
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        (s.phone && s.phone.toLowerCase().includes(q)) ||
+        (s.gstNo && s.gstNo.toLowerCase().includes(q))
       );
     } else if (activeTab === 'payment-modes') {
-      list = paymentModes.filter(pm => pm.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      list = paymentModes.filter(pm => !q || pm.name.toLowerCase().includes(q));
     }
     const totalItems = list.length;
     const totalPages = Math.ceil(totalItems / pageSize) || 1;
-    const paginatedList = list.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedList = list.slice((safePage - 1) * pageSize, safePage * pageSize);
     return { list, paginatedList, totalItems, totalPages };
   };
 
@@ -863,7 +866,7 @@ export default function CanteenMaster() {
                     type="text"
                     placeholder={`Search ${activeTab.replace('-', ' ')}...`}
                     value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
+                    onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                     style={{ width: '100%', padding: '6px 10px 6px 30px', borderRadius: '4px', border: '1px solid #CCC', fontSize: '13px', outline: 'none' }}
                   />
                 </div>
