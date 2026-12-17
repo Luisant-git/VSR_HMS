@@ -607,7 +607,7 @@ export default function CanteenMaster() {
         <CanteenSupplierPayments suppliers={suppliers} paymentModes={paymentModes} />
       )}
 
-      {activeTab === 'profit-loss' && <ProfitLossReport />}
+      {activeTab === 'profit-loss' && <ProfitLossReport embedded />}
 
       {/* POS-Suite360 Style Split Grid View for Masters */}
       {activeTab !== 'purchase-entry' && activeTab !== 'purchase-reports' && activeTab !== 'supplier-payments' && activeTab !== 'profit-loss' && (

@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ReportsAPI, type ProfitLossResponse } from '../api/reports.api';
+import { PageHeader } from '../components/PageHeader';
 import { formatDateDMY } from '../utils/date';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -34,7 +35,7 @@ const PIE_COLORS = ['#EF4444', '#F59E0B', '#3B82F6', '#8B5CF6', '#10B981', '#EC4
 
 type PresetKey = 'today' | 'month' | 'lastMonth' | 'year' | 'all' | 'custom';
 
-export default function ProfitLossReport() {
+export default function ProfitLossReport({ embedded = false }: { embedded?: boolean }) {
   const [fromDate, setFromDate] = useState(() => firstOfMonth());
   const [toDate, setToDate] = useState(() => toYMD(new Date()));
   const [activePreset, setActivePreset] = useState<PresetKey>('month');
@@ -228,6 +229,15 @@ export default function ProfitLossReport() {
       `}</style>
 
       {/* POS-Style Top Toolbar */}
+      {!embedded && (
+        <div className="no-print">
+          <PageHeader
+            title="Profit & Loss Report"
+            subtitle="Actual student fee collections vs recorded hostel & canteen expenses"
+            icon={<PieChartIcon size={22} color="#fff" />}
+          />
+        </div>
+      )}
       <div
         className="no-print"
         style={{
