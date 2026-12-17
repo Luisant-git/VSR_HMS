@@ -323,8 +323,12 @@ textarea {
   color: #ffffff;
 }
 
-/* Top-level standalone item (Dashboard): reads like a parent row */
+/* Top-level standalone item (Dashboard, Profit & Loss): reads like a parent row */
 .nav-item-standalone {
+  height: 38px;
+  padding: 0 12px;
+  margin-top: 14px;
+  border-radius: 10px;
   color: #ffffff;
   font-size: 15px;
   font-weight: 700;

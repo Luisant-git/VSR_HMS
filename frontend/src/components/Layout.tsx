@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, type ReactElement } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { ChartNoAxesCombined, UserStar, LogOut, Menu, X, Settings2, ChevronDown, DoorClosed, UserRoundKey, ConciergeBell, Shapes, Braces, House, Fingerprint } from 'lucide-react';
+import { ChartNoAxesCombined, UserStar, LogOut, Menu, X, Settings2, ChevronDown, DoorClosed, UserRoundKey, ConciergeBell, Shapes, Braces, House, Fingerprint, TrendingUp } from 'lucide-react';
 import { MenuPermissionAPI } from '../api/menuPermission.api';
 import { getSystemSettings } from '../api/settings.api';
 import { setDocumentTitle } from '../utils/documentTitle';
@@ -48,6 +48,13 @@ const DASHBOARD: NavChild = {
   icon: <ChartNoAxesCombined size={18} />,
   end: true,
   perm: ['dashboard'],
+};
+
+const PROFIT_LOSS: NavChild = {
+  label: 'Profit & Loss Report',
+  to: '/profit-loss-report',
+  icon: <TrendingUp size={18} />,
+  perm: ['profit_loss_report'],
 };
 
 /** Parent menus and their child routes (mirrors the Menu Permission page) */
@@ -109,7 +116,6 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Canteen Master', to: '/canteen', perm: CANTEEN_PERMISSIONS },
       { label: 'Expenses', to: '/canteen-expenses', perm: ['canteen_expenses', 'canteen_master'] },
       { label: 'Expense Report', to: '/canteen-expense-report', perm: ['canteen_expense_reports', 'canteen_master'] },
-      { label: 'Profit & Loss Report', to: '/profit-loss-report', perm: ['profit_loss_report', 'canteen_master', 'fees', 'dashboard'] },
       { label: 'Kitchen Construction', to: '/kitchen-construction', perm: ['kitchen_construction'] },
       { label: 'Stock Report', to: '/kitchen-stock-report', perm: ['stock_report'] },
     ],
@@ -263,37 +269,45 @@ const Layout = () => {
             const isOpen = openMenu === section.id;
 
             return (
-              <div key={section.id} className={`nav-group ${isOpen ? 'open' : ''}`}>
-                <button
-                  type="button"
-                  className="nav-parent"
-                  aria-expanded={isOpen}
-                  aria-controls={`nav-group-${section.id}`}
-                  onClick={(event) => {
-                    // Keep the mobile drawer open while toggling a group
-                    event.stopPropagation();
-                    toggleMenu(section.id);
-                  }}
-                >
-                  <span className="nav-parent-icon">{section.icon}</span>
-                  <span className="nav-parent-label">{section.label}</span>
-                  <ChevronDown size={16} className="nav-caret" />
-                </button>
+              <div key={section.id}>
+                <div className={`nav-group ${isOpen ? 'open' : ''}`}>
+                  <button
+                    type="button"
+                    className="nav-parent"
+                    aria-expanded={isOpen}
+                    aria-controls={`nav-group-${section.id}`}
+                    onClick={(event) => {
+                      // Keep the mobile drawer open while toggling a group
+                      event.stopPropagation();
+                      toggleMenu(section.id);
+                    }}
+                  >
+                    <span className="nav-parent-icon">{section.icon}</span>
+                    <span className="nav-parent-label">{section.label}</span>
+                    <ChevronDown size={16} className="nav-caret" />
+                  </button>
 
-                <div id={`nav-group-${section.id}`} className={`nav-children ${isOpen ? 'open' : ''}`}>
-                  <div className="nav-children-inner">
-                    {section.children.map((child) => (
-                      <NavLink
-                        key={child.to}
-                        to={child.to}
-                        end={child.end}
-                        className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                      >
-                        {child.label}
-                      </NavLink>
-                    ))}
+                  <div id={`nav-group-${section.id}`} className={`nav-children ${isOpen ? 'open' : ''}`}>
+                    <div className="nav-children-inner">
+                      {section.children.map((child) => (
+                        <NavLink
+                          key={child.to}
+                          to={child.to}
+                          end={child.end}
+                          className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                        >
+                          {child.label}
+                        </NavLink>
+                      ))}
+                    </div>
                   </div>
                 </div>
+                {section.id === 'canteen' && canSee(PROFIT_LOSS) && (
+                  <NavLink to={PROFIT_LOSS.to} className={({ isActive }) => `nav-item nav-item-standalone ${isActive ? 'active' : ''}`}>
+                    <div className="nav-icon">{PROFIT_LOSS.icon}</div>
+                    <span className="nav-parent-label">{PROFIT_LOSS.label}</span>
+                  </NavLink>
+                )}
               </div>
             );
           })}

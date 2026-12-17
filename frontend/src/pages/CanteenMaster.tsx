@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Package, Tag, Scale, Truck, CreditCard,
   ShoppingCart, FileText, Plus, Edit, Trash2, Search, CheckCircle,
-  X, Eye, RefreshCw, PlusCircle, RotateCcw, List, Grid, Maximize, Minimize, Download, TrendingUp
+  X, Eye, RefreshCw, PlusCircle, RotateCcw, List, Grid, Maximize, Minimize, Download
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
@@ -13,7 +13,6 @@ import { SearchableSelect } from '../components/SearchableSelect';
 import { Pagination } from '../components/Pagination';
 import { LoadingRow } from '../components/LoadingSpinner';
 import { CanteenSupplierPayments } from '../components/CanteenSupplierPayments';
-import ProfitLossReport from './ProfitLossReport';
 import * as XLSX from 'xlsx';
 interface PurchaseItemRow {
   productId: string;
@@ -46,7 +45,7 @@ const MASTER_TABLE_COLUMNS: Record<string, number> = {
 };
 
 export default function CanteenMaster() {
-  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'units' | 'suppliers' | 'payment-modes' | 'expense-categories' | 'purchase-entry' | 'purchase-reports' | 'supplier-payments' | 'profit-loss'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'units' | 'suppliers' | 'payment-modes' | 'expense-categories' | 'purchase-entry' | 'purchase-reports' | 'supplier-payments'>('products');
 
   const [permissions, setPermissions] = useState<any>(null);
 
@@ -77,8 +76,7 @@ export default function CanteenMaster() {
         { id: 'expense-categories', permKey: 'canteen_expense_categories' },
         { id: 'purchase-entry', permKey: 'canteen_purchase_entry' },
         { id: 'supplier-payments', permKey: 'canteen_supplier_payments' },
-        { id: 'purchase-reports', permKey: 'canteen_purchase_reports' },
-        { id: 'profit-loss', permKey: 'profit_loss_report' }
+        { id: 'purchase-reports', permKey: 'canteen_purchase_reports' }
       ].filter(t => !permissions || permissions[t.permKey] === true || permissions.canteen_master === true);
 
       if (availableTabs.length > 0 && !availableTabs.find(t => t.id === activeTab)) {
@@ -571,8 +569,7 @@ export default function CanteenMaster() {
           { id: 'expense-categories', label: 'Expense Categories', icon: <List size={16} />, permKey: 'canteen_expense_categories' },
           { id: 'purchase-entry', label: 'Purchase Entry', icon: <ShoppingCart size={16} />, highlight: true, permKey: 'canteen_purchase_entry' },
           { id: 'supplier-payments', label: 'Supplier Payments', icon: <FileText size={16} />, highlight: true, permKey: 'canteen_supplier_payments' },
-          { id: 'purchase-reports', label: 'Purchase Reports', icon: <FileText size={16} />, permKey: 'canteen_purchase_reports' },
-          { id: 'profit-loss', label: 'Profit & Loss Report', icon: <TrendingUp size={16} />, permKey: 'profit_loss_report' }
+          { id: 'purchase-reports', label: 'Purchase Reports', icon: <FileText size={16} />, permKey: 'canteen_purchase_reports' }
         ].filter(tab => !permissions || permissions[tab.permKey] === true || permissions.canteen_master === true).map(tab => (
           <button
             key={tab.id}
@@ -607,10 +604,8 @@ export default function CanteenMaster() {
         <CanteenSupplierPayments suppliers={suppliers} paymentModes={paymentModes} />
       )}
 
-      {activeTab === 'profit-loss' && <ProfitLossReport embedded />}
-
       {/* POS-Suite360 Style Split Grid View for Masters */}
-      {activeTab !== 'purchase-entry' && activeTab !== 'purchase-reports' && activeTab !== 'supplier-payments' && activeTab !== 'profit-loss' && (
+      {activeTab !== 'purchase-entry' && activeTab !== 'purchase-reports' && activeTab !== 'supplier-payments' && (
         <div style={{ display: 'grid', gridTemplateColumns: isFullTable ? '1fr' : '320px 1fr', gap: '20px', alignItems: 'start' }}>
 
           {/* POS-Suite360 Left Column: Master Form Panel */}

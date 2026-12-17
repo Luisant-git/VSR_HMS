@@ -198,11 +198,12 @@ const MenuPermission = () => {
 
                             const parentCats = [
                               { name: 'Dashboard', keys: ['dashboard'] },
-                              { name: 'Hostellers', keys: ['hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'profit_loss_report', 'mess_attendance_reports'] },
+                              { name: 'Hostellers', keys: ['hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'mess_attendance_reports'] },
                               { name: 'Biometric', keys: ['biometric_attendance'] },
                               { name: 'Rooms', keys: ['hostel_blocks', 'rooms_master', 'eb_bills'] },
                               { name: 'Staff', keys: ['staff_master', 'staff_attendance', 'staff_salary'] },
                               { name: 'Canteen', keys: ['canteen_master', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments', 'kitchen_construction', 'stock_report'] },
+                              { name: 'Profit & Loss Report', keys: ['profit_loss_report'] },
                               { name: 'Master', keys: ['colleges', 'fine_master'] },
                               // User Management / Menu Permission belong to the Developer role only
                               { name: 'Settings', keys: ['mess_deduction', 'system_settings'] },
@@ -314,7 +315,6 @@ const MenuPermission = () => {
                       { id: 'late_warnings', label: 'Late Warnings' },
                       { id: 'clearance', label: 'Vacated' },
                       { id: 'fees', label: 'Fees & Payments' },
-                      { id: 'profit_loss_report', label: 'Profit & Loss Report' },
                       { id: 'mess_attendance_reports', label: 'Mess Attendance Reports' },
                     ].map(module => (
                       <label key={module.id} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
@@ -427,6 +427,14 @@ const MenuPermission = () => {
                       <span style={{ fontWeight: 500, color: '#334155', fontSize: '15px' }}>Stock Report</span>
                     </label>
                   </div>
+                </div>
+
+                {/* Profit & Loss Report */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={editData['profit_loss_report'] || false} onChange={() => togglePermission('profit_loss_report')} style={{ width: '16px', height: '16px', accentColor: '#0066ff', cursor: 'pointer', margin: 0, marginRight: '8px' }} />
+                    <span style={{ fontSize: '16px', fontWeight: 500, color: '#0f172a' }}>Profit &amp; Loss Report</span>
+                  </label>
                 </div>
 
                 {/* Master */}
