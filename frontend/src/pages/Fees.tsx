@@ -146,7 +146,6 @@ const Fees = () => {
       console.error('Failed to load fees:', err);
       const message = err.message || 'Failed to load fees';
       setError(message);
-      toast.error(message);
       return [] as any[];
     }).finally(() => setLoading(false));
   };
@@ -172,7 +171,7 @@ const Fees = () => {
       const rows = await FeesAPI.findTrash();
       setTrashFees(Array.isArray(rows) ? rows : []);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load trashed fee records');
+      console.error('Failed to load trashed fee records:', error);
     } finally {
       setTrashLoading(false);
     }

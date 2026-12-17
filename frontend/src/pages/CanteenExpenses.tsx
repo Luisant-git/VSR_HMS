@@ -59,7 +59,7 @@ export default function CanteenExpenses() {
       setCategories(Array.isArray(cats) ? cats : []);
       setPaymentModes(Array.isArray(pmodes) ? pmodes : []);
     } catch (e: any) {
-      toast.error(e.message || 'Failed to load expense masters');
+      console.error('Failed to load expense masters:', e);
     }
   };
 
@@ -75,7 +75,7 @@ export default function CanteenExpenses() {
       setExpenses(Array.isArray(data) ? data : []);
       setCurrentPage(1);
     } catch (e: any) {
-      toast.error(e.message || 'Failed to load expenses');
+      console.error('Failed to load expenses:', e);
     } finally {
       setLoading(false);
     }

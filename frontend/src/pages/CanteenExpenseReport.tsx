@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Calendar, Download, FileText, Filter, RotateCcw, RefreshCw } from 'lucide-react';
-import { toast } from 'react-toastify';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -37,7 +36,7 @@ export default function CanteenExpenseReport() {
       const cats = await CanteenAPI.getExpenseCategories();
       setCategories(Array.isArray(cats) ? cats : []);
     } catch (e: any) {
-      toast.error(e.message || 'Failed to load expense categories');
+      console.error('Failed to load expense categories:', e);
     }
   };
 
@@ -53,7 +52,7 @@ export default function CanteenExpenseReport() {
       setExpenses(Array.isArray(data) ? data : []);
       setCurrentPage(1);
     } catch (e: any) {
-      toast.error(e.message || 'Failed to load expense report');
+      console.error('Failed to load expense report:', e);
     } finally {
       setLoading(false);
     }
