@@ -55,6 +55,7 @@ const MenuPermission = () => {
       hostel_blocks: false,
       rooms_master: false,
       fees: false,
+      profit_loss_report: false,
       gate_logs: false,
       eb_bills: false,
       clearance: false,
@@ -177,7 +178,7 @@ const MenuPermission = () => {
                             if (!perm?.permissions) return <span style={{ color: '#94a3b8', fontSize: '13px', fontStyle: 'italic' }}>No modules allowed</span>;
                             
                             const allKeys = [
-                              'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
+                              'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'profit_loss_report', 'biometric_attendance',
                               'hostel_blocks', 'rooms_master', 'eb_bills',
                               'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                               'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'
@@ -197,7 +198,7 @@ const MenuPermission = () => {
 
                             const parentCats = [
                               { name: 'Dashboard', keys: ['dashboard'] },
-                              { name: 'Hostellers', keys: ['hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'mess_attendance_reports'] },
+                              { name: 'Hostellers', keys: ['hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'profit_loss_report', 'mess_attendance_reports'] },
                               { name: 'Biometric', keys: ['biometric_attendance'] },
                               { name: 'Rooms', keys: ['hostel_blocks', 'rooms_master', 'eb_bills'] },
                               { name: 'Staff', keys: ['staff_master', 'staff_attendance', 'staff_salary'] },
@@ -251,7 +252,7 @@ const MenuPermission = () => {
                   <input 
                     type="checkbox" 
                     checked={
-                      ['dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
+                      ['dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'profit_loss_report', 'biometric_attendance',
                        'hostel_blocks', 'rooms_master', 'eb_bills',
                        'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                        'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'].every(id => editData[id])
@@ -259,7 +260,7 @@ const MenuPermission = () => {
                     onChange={(e) => {
                       const isChecked = e.target.checked;
                       const allKeys = [
-                        'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'biometric_attendance',
+                        'dashboard', 'hostellers', 'student_register', 'gate_logs', 'outpass', 'late_warnings', 'clearance', 'fees', 'profit_loss_report', 'biometric_attendance',
                         'hostel_blocks', 'rooms_master', 'eb_bills',
                         'colleges', 'staff_master', 'staff_attendance', 'staff_salary', 'canteen_master', 'mess_attendance_reports', 'kitchen_construction', 'stock_report', 'canteen_products', 'canteen_categories', 'canteen_units', 'canteen_suppliers', 'canteen_payment_modes', 'canteen_expense_categories', 'canteen_expenses', 'canteen_expense_reports', 'canteen_purchase_entry', 'canteen_purchase_reports', 'canteen_supplier_payments',
                         'fine_master', 'mess_deduction', 'user_management', 'menu_permission', 'system_settings'
@@ -313,6 +314,7 @@ const MenuPermission = () => {
                       { id: 'late_warnings', label: 'Late Warnings' },
                       { id: 'clearance', label: 'Vacated' },
                       { id: 'fees', label: 'Fees & Payments' },
+                      { id: 'profit_loss_report', label: 'Profit & Loss Report' },
                       { id: 'mess_attendance_reports', label: 'Mess Attendance Reports' },
                     ].map(module => (
                       <label key={module.id} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>

@@ -27,6 +27,7 @@ import { StaffSalaryModule } from './staff-salary/staff-salary.module';
 import { KitchenModule } from './kitchen/kitchen.module';
 import { BiometricAttendanceModule } from './biometric-attendance/biometric-attendance.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -54,7 +55,8 @@ import { WhatsappModule } from './whatsapp/whatsapp.module';
     StaffModule,
     StaffSalaryModule,
     KitchenModule,
-    BiometricAttendanceModule
+    BiometricAttendanceModule,
+    ReportsModule
   ],
   controllers: [],
   providers: [DeveloperSeedService],

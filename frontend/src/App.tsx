@@ -32,6 +32,7 @@ import SystemSettings from './pages/SystemSettings';
 import CanteenMaster from './pages/CanteenMaster';
 import CanteenExpenses from './pages/CanteenExpenses';
 import CanteenExpenseReport from './pages/CanteenExpenseReport';
+import ProfitLossReport from './pages/ProfitLossReport';
 import PublicStudentId from './pages/PublicStudentId';
 import PolicyPage from './pages/PolicyPage';
 import { MessAttendanceReport } from './pages/MessAttendanceReport';
@@ -158,6 +159,7 @@ function App() {
           <Route path="kitchen-stock-report" element={<KitchenStockReport />} />
           <Route path="canteen-expenses" element={<CanteenExpenses />} />
           <Route path="canteen-expense-report" element={<CanteenExpenseReport />} />
+          <Route path="profit-loss-report" element={<ProfitLossReport />} />
           <Route path="admin" element={<ComingSoon title="Admin" />} />
           <Route path="*" element={<NotFound />} />
         </Route>
