@@ -4,7 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma.service';
+import { PrismaService, retryDbOperation } from '../prisma.service';
 
 const DEFAULT_SYSTEM_ROLES = [
   {
@@ -44,13 +44,15 @@ export class RolesService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit() {
-    for (const role of DEFAULT_SYSTEM_ROLES) {
-      await (this.prisma as any).role.upsert({
-        where: { name: role.name },
-        update: {},
-        create: role,
-      });
-    }
+    await retryDbOperation('RolesService.onModuleInit', async () => {
+      for (const role of DEFAULT_SYSTEM_ROLES) {
+        await (this.prisma as any).role.upsert({
+          where: { name: role.name },
+          update: {},
+          create: role,
+        });
+      }
+    });
   }
 
   private normalizeRoleName(raw: string): string {
