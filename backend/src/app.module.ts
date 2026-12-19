@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { UsersService } from './users/users.service';
 import { ScheduleModule } from '@nestjs/schedule';
+import { PrismaModule } from './prisma.module';
 import { UploadModule } from './upload/upload.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -31,6 +32,7 @@ import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
+    PrismaModule,
     ScheduleModule.forRoot(),
     WhatsappModule,
     UploadModule, 
