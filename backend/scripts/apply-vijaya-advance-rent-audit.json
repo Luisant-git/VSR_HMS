@@ -1,0 +1,21 @@
+{
+  "mode": "EXECUTE",
+  "executedAt": "2026-12-24T07:02:39.793Z",
+  "student": {
+    "id": "372383a9-2dfe-4409-9045-1a96a8385adb",
+    "name": "Vijaya.P",
+    "regNo": "107",
+    "manualRegsiName": "SEASIND24107",
+    "roomNo": "E2",
+    "rent": 5000
+  },
+  "previous": {
+    "rentPaidUntil": null,
+    "advanceRentBalance": 0
+  },
+  "next": {
+    "rentPaidUntil": "2027-06-30T06:30:00.000Z",
+    "advanceRentBalance": 0
+  },
+  "expectedFeesPageAdvanceRentBalance": 30000
+}

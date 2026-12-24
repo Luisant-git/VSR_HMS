@@ -1,0 +1,39 @@
+{
+  "executedAt": "2026-12-24T07:09:31.997Z",
+  "action": "SOFT_DELETE_PENDING_NOV_2026_RENT_AND_RENT_FINE",
+  "student": {
+    "id": "372383a9-2dfe-4409-9045-1a96a8385adb",
+    "name": "Vijaya.P",
+    "regNo": "107",
+    "roomNo": "E2",
+    "rent": 5000,
+    "rentPaidUntil": "2027-06-30T06:30:00.000Z",
+    "advanceRentBalance": 0
+  },
+  "rows": [
+    {
+      "id": "8311b643-25f1-4d0e-9d29-5aa5ac823aef",
+      "label": "November 2026 Room Rent",
+      "transactionType": "RENT",
+      "amount": 5000,
+      "billingMonth": "2026-11",
+      "status": "PENDING",
+      "description": "Room Rent for November 2026",
+      "invoiceNumber": "INV-2026-1550"
+    },
+    {
+      "id": "ac66758f-6686-4aaa-ac99-dddbabaf5a3d",
+      "label": "Rent late fine for November 2026",
+      "transactionType": "FINE",
+      "amount": 450,
+      "billingMonth": "2026-11",
+      "status": "PENDING",
+      "description": "Late fine accumulation - Rent (Nov 2026) for 9 days overdue (₹50/day)",
+      "invoiceNumber": "INV-2026-2684"
+    }
+  ],
+  "deletedBy": "REMOVED_BY_REQUEST_ADVANCE_RENT_PAID",
+  "result": {
+    "removedRows": 2
+  }
+}
