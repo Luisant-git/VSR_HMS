@@ -7,6 +7,7 @@ import {
   FineKey,
   roundMoney,
   fineKeyFromDescription,
+  getSettledFineAmount,
   calculateContinuousFine,
   formatBillingMonthShortLabel,
   formatFineDescription,
@@ -186,9 +187,10 @@ export class FineCronService {
         .filter((t: any) => config.matches(String(t.transactionType || '').toUpperCase()))
         .filter((t: any) => {
           // Completed rows only count when they carry a real billing month or
-          // due date (a genuine invoice). Imported/settled rows have neither,
-          // so they must not create a retroactive fine.
+          // due date (a genuine invoice) AND had a non-zero payable amount
+          // (fully discounted ₹0-net bills have ₹0 payable and must not accrue fines).
           const completed = String(t.status || '').toUpperCase() === 'COMPLETED';
+          if (completed && (Number(t.amount) || 0) <= 0) return false;
           const hasSchedule = Boolean(String(t.billingMonth || '').trim() || t.dueDate);
           return !completed || hasSchedule;
         })
@@ -224,8 +226,6 @@ export class FineCronService {
       });
       expectedByType.set(config.key, entries);
     }
-
-    if (expectedByType.size === 0) return;
 
     const pendingLate = pending.filter(isLateFine);
     const legacyPending = pendingLate.filter(
@@ -282,19 +282,25 @@ export class FineCronService {
     // Re-read pending late fines after any legacy migration.
     const typedPending = pendingLate.filter((t: any) => fineKeyFromDescription(t.description));
 
-    for (const [key, entries] of expectedByType.entries()) {
+    for (const config of configs) {
+      const key = config.key;
+      const entries = expectedByType.get(key) || [];
       const allPendingForType = typedPending.filter(
         (t: any) => fineKeyFromDescription(t.description) === key,
       );
+      if (entries.length === 0 && allPendingForType.length === 0) continue;
+
       const completedForType = completedLateFines.filter(
         (t: any) => fineKeyFromDescription(t.description) === key,
       );
 
       // Separate explicit month-tagged paid fines from untagged legacy paid fines.
+      // Credit both net amount and any recorded line discount so discounted
+      // fines are never recreated as unpaid residuals.
       const paidByMonth = new Map<string, number>();
       let untaggedPaidPool = 0;
       for (const paidRow of completedForType) {
-        const amt = Number(paidRow.amount) || 0;
+        const amt = getSettledFineAmount(paidRow);
         const bm = String(paidRow.billingMonth || '').trim();
         if (/^\d{4}-(0[1-9]|1[0-2])$/.test(bm)) {
           paidByMonth.set(bm, roundMoney((paidByMonth.get(bm) || 0) + amt));

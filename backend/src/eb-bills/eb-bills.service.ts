@@ -286,6 +286,27 @@ export class EbBillsService {
             description: `EB Bill for ${billingCycle}`,
           },
         });
+        // Remove any stale pending EB late-fine rows if no active EB_BILL remains for those students
+        for (const sid of studentIds) {
+          const remainingEb = await prisma.feeTransaction.count({
+            where: {
+              studentId: sid,
+              transactionType: 'EB_BILL',
+              deletedAt: null,
+            },
+          });
+          if (remainingEb === 0) {
+            await prisma.feeTransaction.deleteMany({
+              where: {
+                studentId: sid,
+                transactionType: 'FINE',
+                status: 'PENDING',
+                deletedAt: null,
+                description: { startsWith: 'Late fine accumulation - EB', mode: 'insensitive' },
+              },
+            });
+          }
+        }
       }
       await prisma.ebBill.delete({ where: { id } });
       return { id };

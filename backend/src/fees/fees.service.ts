@@ -21,6 +21,8 @@ import {
   startOfDay,
   roundMoney,
   fineKeyFromDescription,
+  getSettledFineAmount,
+  resolveFineBillingMonth,
   hasOlderUnpaidDues,
   calculateContinuousFine,
   formatBillingMonthShortLabel,
@@ -411,19 +413,91 @@ export class FeesService {
     return this.prisma.$transaction(async tx => {
       const activeRows = await tx.feeTransaction.findMany({
         where: { id: { in: uniqueIds }, deletedAt: null },
-        select: { id: true },
+        select: {
+          id: true,
+          studentId: true,
+          transactionType: true,
+          status: true,
+          billingMonth: true,
+          dueDate: true,
+          createdAt: true,
+          description: true,
+        },
       });
       if (activeRows.length !== uniqueIds.length) {
         throw new NotFoundException('One or more fee rows do not exist or are already in the trash.');
       }
 
+      const trashedAt = new Date();
       const result = await tx.feeTransaction.updateMany({
         where: { id: { in: uniqueIds }, deletedAt: null },
-        data: { deletedAt: new Date(), deletedBy: userId },
+        data: { deletedAt: trashedAt, deletedBy: userId },
       });
       if (result.count !== uniqueIds.length) {
         throw new BadRequestException('Fee rows changed before they could be moved to the trash.');
       }
+
+      // Bug 2 fix: When an admin manually deletes a Fine, record a persistent
+      // FineWaiver so FineCronService never recreates the same Fine.
+      for (const row of activeRows) {
+        if (String(row.transactionType || '').toUpperCase() !== 'FINE') continue;
+        const key = fineKeyFromDescription(row.description);
+        const billingMonth = resolveFineBillingMonth(row);
+        if (key && billingMonth) {
+          await tx.fineWaiver?.upsert({
+            where: {
+              studentId_billingMonth_feeType: {
+                studentId: row.studentId,
+                billingMonth,
+                feeType: key,
+              },
+            },
+            update: { reason: `ADMIN_DELETED_FINE:${userId}` },
+            create: {
+              studentId: row.studentId,
+              billingMonth,
+              feeType: key,
+              reason: `ADMIN_DELETED_FINE:${userId}`,
+            },
+          });
+        }
+      }
+
+      // Bug 1 fix: When an admin deletes PENDING Rent/EB, clean up any orphaned
+      // PENDING late-fine rows for that student/type/month if no active parent remains.
+      for (const row of activeRows) {
+        const type = String(row.transactionType || '').toUpperCase();
+        if (row.status !== 'PENDING' || (type !== 'RENT' && type !== 'EB_BILL')) continue;
+        const fineLabel = type === 'RENT' ? 'Rent' : 'EB';
+        const remainingParents = await tx.feeTransaction.count({
+          where: {
+            studentId: row.studentId,
+            transactionType: type,
+            deletedAt: null,
+            ...(row.billingMonth ? { billingMonth: row.billingMonth } : {}),
+          },
+        });
+        if (remainingParents === 0) {
+          const fineMonth =
+            row.billingMonth ||
+            (row.dueDate ? resolveFineBillingMonth({ dueDate: row.dueDate }) : null);
+          await tx.feeTransaction.updateMany({
+            where: {
+              studentId: row.studentId,
+              transactionType: 'FINE',
+              status: 'PENDING',
+              deletedAt: null,
+              description: {
+                startsWith: `Late fine accumulation - ${fineLabel}`,
+                mode: 'insensitive',
+              },
+              ...(fineMonth ? { billingMonth: fineMonth } : {}),
+            },
+            data: { deletedAt: trashedAt, deletedBy: `PARENT_REMOVED:${userId}` },
+          });
+        }
+      }
+
       return { moved: result.count };
     });
   }
@@ -437,7 +511,14 @@ export class FeesService {
     return this.prisma.$transaction(async tx => {
       const trashedRows = await tx.feeTransaction.findMany({
         where: { id: { in: uniqueIds }, deletedAt: { not: null } },
-        select: { id: true },
+        select: {
+          id: true,
+          studentId: true,
+          transactionType: true,
+          billingMonth: true,
+          dueDate: true,
+          description: true,
+        },
       });
       if (trashedRows.length !== uniqueIds.length) {
         throw new NotFoundException('One or more trashed fee transactions were not found.');
@@ -450,6 +531,23 @@ export class FeesService {
       if (result.count !== uniqueIds.length) {
         throw new BadRequestException('Trashed fee rows changed before they could be restored.');
       }
+
+      for (const row of trashedRows) {
+        if (String(row.transactionType || '').toUpperCase() !== 'FINE') continue;
+        const key = fineKeyFromDescription(row.description);
+        const billingMonth = resolveFineBillingMonth(row);
+        if (key && billingMonth) {
+          await tx.fineWaiver?.deleteMany({
+            where: {
+              studentId: row.studentId,
+              billingMonth,
+              feeType: key,
+              reason: { startsWith: 'ADMIN_DELETED_FINE:' },
+            },
+          });
+        }
+      }
+
       return { restored: result.count };
     });
   }
@@ -887,7 +985,7 @@ export class FeesService {
     const untaggedPaidByType: Record<FineKey, number> = { rent: 0, mess: 0, eb: 0 };
     let legacyPaid = 0;
     completedFines.forEach((item) => {
-      const amount = Number(item.amount) || 0;
+      const amount = getSettledFineAmount(item);
       const key = fineKeyFromDescription(item.description);
       if (key) {
         paidByType[key] += amount;
@@ -998,6 +1096,9 @@ export class FeesService {
         // not invent a retroactive fine for a month that was already paid.
         const completed =
           String(item.status || '').toUpperCase() === 'COMPLETED';
+        if (completed && (Number(item.amount) || 0) <= 0) {
+          return false;
+        }
         const hasSchedule = Boolean(
           String(item.billingMonth || '').trim() || item.dueDate,
         );
@@ -2131,6 +2232,22 @@ export class FeesService {
         });
         toReduce = 0;
       }
+    }
+
+    if (targetTotal <= 0 && (category === 'rent' || category === 'eb')) {
+      const fineLabel = category === 'rent' ? 'Rent' : 'EB';
+      await tx.feeTransaction.deleteMany?.({
+        where: {
+          studentId,
+          transactionType: 'FINE',
+          status: 'PENDING',
+          deletedAt: null,
+          description: {
+            startsWith: `Late fine accumulation - ${fineLabel}`,
+            mode: 'insensitive',
+          },
+        },
+      });
     }
   }
 

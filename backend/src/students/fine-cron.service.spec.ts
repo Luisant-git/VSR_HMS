@@ -199,4 +199,193 @@ describe('FineCronService monthly recurring fines', () => {
       description: expect.stringContaining('Dec 2026'),
     });
   });
+
+  it('does not recreate fines when completed fines were settled via full or partial discount (Lakshmi Priya.S & Nithya Sree L.P)', async () => {
+    const config = college({
+      billingCycle: 'PREPAID',
+      fineMaster: { rentFine: 50, messFine: 0, ebFine: 10 },
+    });
+
+    // Full discount (Lakshmi Priya.S pattern: Original 200/40, Discount 200/40, net amount 0)
+    const fullDiscountTxs = [
+      rentFee({
+        id: 'rent-9',
+        billingMonth: '2026-12',
+        status: 'COMPLETED',
+        amount: 13000,
+        paidDate: new Date(2026, 11, 9),
+      }),
+      {
+        id: 'eb-9',
+        transactionType: 'EB_BILL',
+        status: 'COMPLETED',
+        amount: 588,
+        dueDate: new Date(2026, 11, 10),
+        paidDate: new Date(2026, 11, 9),
+        description: 'EB Bill for 2026-11',
+      },
+      {
+        id: 'fine-rent-9',
+        transactionType: 'FINE',
+        status: 'COMPLETED',
+        amount: 0,
+        billingMonth: '2026-12',
+        description:
+          'Late fine accumulation - Rent (Dec 2026) for 4 days overdue (₹50/day) | Original Amount: 200 | Discount: 200 | Pending Balance: 0',
+      },
+      {
+        id: 'fine-eb-9',
+        transactionType: 'FINE',
+        status: 'COMPLETED',
+        amount: 0,
+        billingMonth: '2026-12',
+        description:
+          'Late fine accumulation - EB (Dec 2026) for 4 days overdue (₹10/day) | Original Amount: 40 | Discount: 40 | Pending Balance: 0',
+      },
+    ];
+
+    const fullRes = createService(new Date(2026, 11, 25, 12), config, fullDiscountTxs);
+    await fullRes.service.handleDailyFines();
+    expect(fullRes.createdFines).toHaveLength(0);
+
+    // Partial discount (Nithya Sree L.P pattern: net 165.60 + discount 34.40 = 200)
+    const partialDiscountTxs = [
+      rentFee({
+        id: 'rent-15',
+        billingMonth: '2026-12',
+        status: 'COMPLETED',
+        amount: 5382.06,
+        paidDate: new Date(2026, 11, 9),
+      }),
+      {
+        id: 'fine-rent-15',
+        transactionType: 'FINE',
+        status: 'COMPLETED',
+        amount: 165.6,
+        billingMonth: '2026-12',
+        description:
+          'Late fine accumulation - Rent (Dec 2026) for 4 days overdue (₹50/day) | Original Amount: 200 | Discount: 34.4 | Pending Balance: 0',
+      },
+      {
+        id: 'stale-residual-15',
+        transactionType: 'FINE',
+        status: 'PENDING',
+        amount: 34.4,
+        billingMonth: '2026-12',
+        description: 'Late fine accumulation - Rent (Dec 2026) for 4 days overdue (₹50/day)',
+      },
+    ];
+
+    const partialRes = createService(new Date(2026, 11, 25, 12), config, partialDiscountTxs);
+    await partialRes.service.handleDailyFines();
+    expect(partialRes.createdFines).toHaveLength(0);
+    expect(partialRes.prisma.feeTransaction.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['stale-residual-15'] } },
+    });
+  });
+
+  it('cleans up stale pending fines when expected fine is ₹0 or bill is fully discounted to ₹0 (Sharmili.S, Akshaya princila.C, Anusuya.R)', async () => {
+    const dueDay15 = '2000-01-15T00:00:00.000Z';
+    const config = college({
+      dueDate: new Date(dueDay15),
+      billingCycle: 'POSTPAID',
+      fineMaster: { rentFine: 50, messFine: 0, ebFine: 10 },
+    });
+
+    // Sharmili.S pattern: expectedByType.size === 0, stale pending Rent fine remains
+    const sharmiliTxs = [
+      rentFee({
+        id: 'rent-42',
+        billingMonth: '2026-11',
+        status: 'COMPLETED',
+        amount: 5000,
+        paidDate: new Date(2026, 11, 15),
+      }),
+      {
+        id: 'stale-rent-42',
+        transactionType: 'FINE',
+        status: 'PENDING',
+        amount: 100,
+        billingMonth: '2026-11',
+        description: 'Late fine accumulation - Rent (Nov 2026) for 2 days overdue (₹50/day)',
+      },
+    ];
+    const sharmiliRes = createService(new Date(2026, 11, 25, 12), config, sharmiliTxs);
+    await sharmiliRes.service.handleDailyFines();
+    expect(sharmiliRes.prisma.feeTransaction.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['stale-rent-42'] } },
+    });
+
+    // Akshaya princila.C + Anusuya.R pattern: Rent is still unpaid (legitimate), EB is ₹0-net discounted -> stale EB fine removed
+    const mixedTxs = [
+      rentFee({
+        id: 'rent-73',
+        billingMonth: '2026-11',
+        status: 'PENDING',
+        amount: 5500,
+      }),
+      {
+        id: 'eb-anusuya',
+        transactionType: 'EB_BILL',
+        status: 'COMPLETED',
+        amount: 0,
+        dueDate: new Date(2026, 11, 16),
+        paidDate: new Date(2026, 11, 22),
+        description: 'EB Bill for 2026-11 | Original Amount: 178 | Discount: 178 | Pending Balance: 0',
+      },
+      {
+        id: 'stale-eb-73',
+        transactionType: 'FINE',
+        status: 'PENDING',
+        amount: 70,
+        billingMonth: '2026-12',
+        description: 'Late fine accumulation - EB (Dec 2026) for 7 days overdue (₹10/day)',
+      },
+    ];
+    const mixedRes = createService(new Date(2026, 11, 25, 12), config, mixedTxs);
+    await mixedRes.service.handleDailyFines();
+    expect(mixedRes.prisma.feeTransaction.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['stale-eb-73'] } },
+    });
+    // Legitimate unpaid Rent fine is still created
+    expect(mixedRes.createdFines).toMatchObject([
+      { billingMonth: '2026-11', amount: 500 },
+    ]);
+  });
+
+  it('does not recreate a manually deleted fine when FineWaiver exists across repeated cron runs', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 25, 12));
+
+    const prisma = {
+      college: {
+        findMany: vi.fn().mockResolvedValue([
+          college({ fineMaster: { rentFine: 50, messFine: 0, ebFine: 10 } }),
+        ]),
+      },
+      student: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'stu-waived',
+            regNo: 'HST-2026-041',
+            status: 'In',
+            transactions: [rentFee({ billingMonth: '2026-12', amount: 8500 })],
+            fineWaivers: [{ billingMonth: '2026-12', feeType: 'rent' }],
+          },
+        ]),
+      },
+      feeTransaction: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        create: vi.fn(),
+        update: vi.fn(),
+        delete: vi.fn(),
+      },
+    };
+
+    const service = new FineCronService(prisma as never);
+    await service.handleDailyFines();
+    await service.handleDailyFines();
+
+    expect(prisma.feeTransaction.create).not.toHaveBeenCalled();
+  });
 });

@@ -41,6 +41,62 @@ export const fineKeyFromDescription = (
   return match ? (match[1].toLowerCase() as FineKey) : null;
 };
 
+/** Extract the line-level Discount amount from completed fee description metadata. */
+export const parseLineDiscount = (description?: string | null): number => {
+  const match = String(description || '').match(/(?:^|\|)\s*Discount:\s*([^|]+)/i);
+  if (!match) return 0;
+  const parsed = Number(match[1].replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(parsed) && parsed > 0 ? roundMoney(parsed) : 0;
+};
+
+/**
+ * Total fine credit settled by a COMPLETED fine row: net cash collected (`amount`)
+ * plus any line-level `Discount:` recorded in description metadata.
+ */
+export const getSettledFineAmount = (row: {
+  amount?: number | string | null;
+  description?: string | null;
+}): number => {
+  const net = Math.max(0, Number(row?.amount) || 0);
+  const discount = parseLineDiscount(row?.description);
+  return roundMoney(net + discount);
+};
+
+/** Resolve YYYY-MM billing month from `billingMonth`, description `(Mon YYYY)` / `YYYY-MM`, or `dueDate`. */
+export const resolveFineBillingMonth = (row: {
+  billingMonth?: string | null;
+  description?: string | null;
+  dueDate?: Date | string | null;
+}): string | null => {
+  const explicit = String(row?.billingMonth || '').trim();
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(explicit)) return explicit;
+
+  const desc = String(row?.description || '');
+  const ymMatch = desc.match(/\b(\d{4})-(0[1-9]|1[0-2])\b/);
+  if (ymMatch) return `${ymMatch[1]}-${ymMatch[2]}`;
+
+  const monthLabelMatch = desc.match(
+    /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b/i,
+  );
+  if (monthLabelMatch) {
+    const idx = SHORT_MONTHS.findIndex(
+      (m) => m.toLowerCase() === monthLabelMatch[1].slice(0, 3).toLowerCase(),
+    );
+    if (idx >= 0) {
+      return `${monthLabelMatch[2]}-${String(idx + 1).padStart(2, '0')}`;
+    }
+  }
+
+  if (row?.dueDate) {
+    const d = new Date(row.dueDate);
+    if (!Number.isNaN(d.getTime())) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+  }
+
+  return null;
+};
+
 export interface TieredFineResult {
   amount: number;
   regularDays: number;

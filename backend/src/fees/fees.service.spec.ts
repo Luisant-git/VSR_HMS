@@ -681,4 +681,91 @@ describe('FeesService - outstanding payment ledger', () => {
     expect(fake.store).toContainEqual(messInvoice);
     expect(fake.store.filter(row => row.transactionType === 'OUTSTANDING_PAYMENT')).toHaveLength(0);
   });
+
+  it('records an idempotent FineWaiver when admin trashes a Fine and removes it on restore', async () => {
+    const fineRow = makeRow({
+      id: 'fine-eb-1',
+      studentId: 'stu-1',
+      transactionType: 'FINE',
+      status: 'PENDING',
+      amount: 40,
+      billingMonth: '2026-12',
+      description: 'Late fine accumulation - EB (Dec 2026) for 4 days overdue (₹10/day)',
+    });
+    const waivers = new Map<string, any>();
+    const tx = {
+      feeTransaction: {
+        findMany: vi.fn().mockResolvedValue([fineRow]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      fineWaiver: {
+        upsert: vi.fn().mockImplementation(async ({ where, create, update }: any) => {
+          const k = `${where.studentId_billingMonth_feeType.studentId}:${where.studentId_billingMonth_feeType.billingMonth}:${where.studentId_billingMonth_feeType.feeType}`;
+          const next = waivers.has(k) ? { ...waivers.get(k), ...update } : { ...create };
+          waivers.set(k, next);
+          return next;
+        }),
+        deleteMany: vi.fn().mockImplementation(async ({ where }: any) => {
+          const k = `${where.studentId}:${where.billingMonth}:${where.feeType}`;
+          waivers.delete(k);
+          return { count: 1 };
+        }),
+      },
+    };
+    const prisma: any = { $transaction: async (cb: any) => cb(tx) };
+    const svc = new FeesService(prisma);
+
+    await svc.moveToTrash(['fine-eb-1'], 'admin-user-1');
+    expect(waivers.get('stu-1:2026-12:eb')).toMatchObject({
+      studentId: 'stu-1',
+      billingMonth: '2026-12',
+      feeType: 'eb',
+      reason: 'ADMIN_DELETED_FINE:admin-user-1',
+    });
+
+    await svc.restoreFromTrash(['fine-eb-1']);
+    expect(waivers.has('stu-1:2026-12:eb')).toBe(false);
+  });
+
+  it('trashes orphaned pending Rent fine immediately when admin trashes the last pending Rent row', async () => {
+    const rentRow = makeRow({
+      id: 'rent-dec-1',
+      studentId: 'stu-1',
+      transactionType: 'RENT',
+      status: 'PENDING',
+      amount: 7500,
+      billingMonth: '2026-12',
+      description: 'Room Rent for December 2026',
+    });
+    const updateCalls: any[] = [];
+    const tx = {
+      feeTransaction: {
+        findMany: vi.fn().mockResolvedValue([rentRow]),
+        updateMany: vi.fn().mockImplementation(async (args: any) => {
+          updateCalls.push(args);
+          return { count: 1 };
+        }),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      fineWaiver: { upsert: vi.fn() },
+    };
+    const prisma: any = { $transaction: async (cb: any) => cb(tx) };
+    const svc = new FeesService(prisma);
+
+    await svc.moveToTrash(['rent-dec-1'], 'admin-user-1');
+    expect(updateCalls).toHaveLength(2);
+    expect(updateCalls[1]).toMatchObject({
+      where: {
+        studentId: 'stu-1',
+        transactionType: 'FINE',
+        status: 'PENDING',
+        deletedAt: null,
+        billingMonth: '2026-12',
+      },
+      data: {
+        deletedBy: 'PARENT_REMOVED:admin-user-1',
+      },
+    });
+  });
 });
