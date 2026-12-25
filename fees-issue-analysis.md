@@ -1,336 +1,108 @@
-# VSR_HMS — Production Backup, Fees/Fine Bug Analysis & Fix Implementation Plan
+## VSR_HMS – Production Fine Cleanup Candidate List (READ-ONLY)
 
-## Objective
+A production database backup has already been created:
 
-Before making any Fees/Fine-related changes in VSR_HMS, I want to:
+`/root/VSR_HMS/backups/production-fees-fine-20261225_113912/VSR_HMS_20261225_113912_IST.dump`
 
-1. Create and verify a complete production database backup.
-2. Record the current production application state.
-3. Document all identified Fees/Fine bugs with production evidence.
-4. Document the root causes and proposed fixes.
-5. Prepare a detailed implementation and testing plan.
+### Objective
 
-**This is a BACKUP + DOCUMENTATION + PLANNING task ONLY. Do not implement any fixes.**
+Prepare a complete, verified list of Production Fine records that may need cleanup for these two bugs only:
 
----
+1. Rent / EB payable is ₹0, but an old pending Fine is still displayed.
+2. Admin manually deleted a Fine, but the Fine Cron recreated it.
 
-## 1. Production Environment
+### 1. Zero Rent / EB candidates
 
-- Project: `/root/VSR_HMS`
-- Database: `VSR-HMS`
-- Database: PostgreSQL
-- Backend PM2 process: `VSR_HMS-backend`
-- Backend port: `4130`
-- Frontend and backend are deployed in production.
+Identify students where:
 
-First inspect the current environment without modifying it.
+- Final effective Rent payable is ₹0 after existing discounts and payments.
+- Final effective EB payable is ₹0 after existing discounts and payments.
+- A related pending system-generated Fine still exists.
+- Match the correct student, fee type, and billing month.
 
-Record:
-- Current Git branch and commit hash.
-- PM2 process status.
-- PostgreSQL version.
-- Database name.
-- Available VPS disk space.
-- Current application deployment status.
+Include students who previously received discounts. Do not exclude them.
 
-Do not expose passwords, credentials, tokens, or `.env` contents.
+Do not treat a partially payable Rent / EB balance as zero.
 
-## 2. Create Production Database Backup
+### 2. Manually deleted Fine candidates
 
-Before any other operation that could affect production:
+Inspect:
 
-1. Check available disk space.
-2. Create a timestamped backup directory.
-3. Use `pg_dump` to create a complete PostgreSQL custom-format backup of `VSR-HMS`.
-4. Include the complete database schema and data.
-5. Do not overwrite existing backups.
-6. Record the exact backup filename and path.
-7. Record the backup file size.
-8. Verify the backup using `pg_restore --list`.
-9. Confirm the archive is readable and contains the expected database objects.
-10. Record the verification result.
+- Fine deletion service logic.
+- Fine deletion audit/history records.
+- Existing FineWaiver records.
+- Fine Cron generation history and descriptions.
+- Deleted Fine records and subsequently recreated Fine records, where traceable.
 
-If backup creation or verification fails, stop and report the error. Do not proceed as if the backup succeeded.
+Identify cases where an admin deleted a Fine but the cron later recreated the same Fine.
 
-Also document how to copy the backup securely to an external storage location.
+Do not assume every deleted Fine was recreated. Provide evidence for each candidate.
 
-Do not expose credentials in command history or documentation.
+### 3. Required report columns
 
-## 3. Production Backup Report
+Prepare separate tables for both categories.
 
-Create this Markdown file:
+| Column | Required information |
+|---|---|
+| Student Name | Student name |
+| Student ID | Exact ID |
+| Room | Room number |
+| Fee Type | Rent / EB |
+| Billing Month | Relevant month |
+| Original Fee | Original amount |
+| Discount | Existing discount amount |
+| Paid Amount | Amount already paid |
+| Effective Payable | Final payable balance |
+| Pending Fine | Current pending Fine amount |
+| Fine Record ID | Exact database record ID |
+| Reason | Why it qualifies for cleanup |
+| Evidence | Relevant transaction / deletion history |
 
-`VSR_HMS_PRODUCTION_FEES_FINE_FIX_REPORT.md`
+For manually deleted Fine cases, additionally include:
+- Original Fine ID, if available.
+- Original deletion date.
+- Admin deletion evidence.
+- Recreated Fine ID.
+- Recreated Fine date.
+- Evidence linking both records.
 
-Store it in a clearly identifiable documentation/backup directory without overwriting an existing file.
+### 4. Verification rules
 
-The Markdown report must contain the following sections.
+- Use read-only SQL queries against Production.
+- Do not call GET /fees or other endpoints that may modify data.
+- Follow existing backend calculation logic when determining effective payable amounts.
+- Verify billing month and fee type carefully.
+- Do not include legitimate pending Fine records.
+- Do not change discount calculations or existing business rules.
+- Identify uncertain cases separately instead of guessing.
 
-### Section A — Backup Information
+### 5. Final output
+
+Create:
+
+`VSR_HMS_PRODUCTION_FINE_CLEANUP_CANDIDATES.md`
 
 Include:
-- Backup date and time (IST).
-- Production VPS project path.
-- Database name.
-- PostgreSQL version.
-- Backup filename.
-- Exact backup file path.
-- Backup file size.
-- Git branch and commit hash.
-- PM2 process status.
-- Disk space before and after backup.
-- Backup verification status.
-- `pg_restore --list` verification result.
-- Whether schema and data are included.
-- Commands used for backup and verification, without secrets.
-- Instructions for restoring into a separate test database.
-- External backup copy recommendation.
-
-Clearly distinguish a successfully verified backup from an unverified backup.
-
-### Section B — Original Business Problems
-
-Document the original problems:
-
-1. Admin manually removes monthly Rent transactions and sometimes related Fine transactions.
-2. When Rent or EB is removed, the system may not correctly synchronize its associated Fine.
-3. Students who have already paid or received a discount may still see pending Fine.
-4. Zero Rent or EB amounts may still show a pending Fine.
-5. Fine records deleted manually may reappear after the cron job runs.
-6. Outstanding Balance transactions may incorrectly contribute to Rent Fine.
-7. EB due-date calculation may conflict with the actual stored EB due date.
-8. Fine discounts may be incorrectly interpreted as unpaid balances.
-
-Explain each problem in simple business terms and technical terms.
-
-### Section C — Production Audit Evidence
-
-Use the previously prepared production verification findings as the baseline.
-
-Important findings:
-
-- 161 active pending FINE rows across 86 students.
-- All 86 students have status `In`.
-- Fine records were found for November and December 2026.
-- Full recalculation matched 158 records; 3 records had expected fine ₹0 but remained pending.
-- No confirmed ORPHAN_FINE records were found in the audit.
-- Fine discount reconciliation, stale zero-value fines, EB due dates, outstanding balances, and manual deletion durability were identified as problem areas.
-
-Document the affected student examples:
-
-1. Lakshmi Priya.S — discounted Rent/EB fines recreated as pending.
-2. Sharmili.S — Rent Fine remained pending despite on-time payment.
-3. Sneka.S — outstanding Rent balance and payment allocation created a questionable Rent Fine.
-4. Anusuya.R — EB due-date conflict and discounted EB bill.
-5. E.Kavitha — manually deleted fines were recreated.
-6. Bhavadharani.g — late Rent and EB fines appear legitimate under the current college fine-day rule.
-7. Madhumitha.V — EB Fine appears legitimate under the current college fine-day rule.
-
-Do not classify every pending Fine as incorrect.
-
-Clearly separate:
-- Confirmed incorrect fines.
-- Potentially incorrect fines requiring business review.
-- Legitimate fines under the existing policy.
-
-Do not invent new production evidence. If a finding cannot be independently verified, label it as previously reported evidence.
-
-### Section D — Detailed Root Cause Analysis
-
-Document these five root cause categories.
-
-#### Bug 1: Fine Discount Reconciliation
-
-The cron logic calculates completed Fine payments using the completed transaction's net amount, but may ignore discount metadata.
-
-This can recreate a Fine that was already fully or partially discounted.
-
-Investigate:
-- Original Amount.
-- Discount.
-- Pending Balance.
-- Multiple Fine receipts.
-- Completed transaction amount.
-- Fine settlement logic.
-
-Propose a correct reconciliation method that respects the actual remaining balance.
-
-Do not assume that every discounted Fine is fully settled.
-
-#### Bug 2: Stale Zero-Expected Fine Records
-
-The cron cleanup may skip stale pending Fine records when:
-- Expected Fine amount is zero.
-- A Rent/EB type is missing from the expected map.
-- The expected map is empty.
-
-Investigate `FineCronService.applyStudentFines()` and related cleanup logic.
-
-Propose a reliable cleanup strategy for each student, fee type, and billing month.
-
-#### Bug 3: EB Due-Date Conflict
-
-Investigate the conflict between:
-- EB transaction stored `dueDate`.
-- College fine-master due day.
-- EB billing month.
-- Actual payment date.
-
-Document the consequences and propose possible policy approaches.
-
-**Do not choose a new EB due-date policy without manager approval.**
-
-#### Bug 4: Outstanding Balance and Payment Allocation
-
-Investigate:
-- `Outstanding Balance (adjusted from fees sheet)` transactions.
-- Rent Fine calculation.
-- `OUTSTANDING_PAYMENT` allocation.
-- Older ADVANCE/Security Deposit transactions.
-- Whether payments are being allocated to the correct outstanding ledger.
-
-Propose a fix that prevents unrelated outstanding or advance transactions from generating incorrect Rent Fine.
-
-Do not change existing ledger allocation rules without verifying their business meaning.
-
-#### Bug 5: Manual Fine Removal Is Not Durable
-
-Investigate all manual Fine deletion and removal paths, including:
-- `FeesService.moveToTrash`
-- `FeesService.setCategoryTotal`
-- `EbBillsService.remove`
-- `FineCronService.applyStudentFines`
-
-Determine whether manual removal is intended as:
-- A permanent Fine waiver.
-- A temporary deletion followed by recalculation.
-- A correction of an incorrect Fine.
-
-Propose a durable waiver mechanism if permanent waiver is the intended business rule.
-
-Do not assume that every manual deletion should become a permanent waiver.
-
-### Section E — Proposed Fixes
-
-For each bug, document:
-
-1. Root cause.
-2. Affected backend files and functions.
-3. Affected frontend files and components.
-4. Proposed code changes.
-5. Whether a database schema change is required.
-6. Whether a migration is required.
-7. Existing production data impact.
-8. Risks and edge cases.
-9. Rollback approach.
-
-Clearly identify changes that require manager/business approval.
-
-### Section F — Regression Test Plan
-
-Prepare tests for:
-
-1. Full Fine discount.
-2. Partial Fine discount.
-3. Multiple Fine payments.
-4. Rent paid on or before due date.
-5. Rent paid after due date.
-6. EB paid before stored due date.
-7. EB paid after stored due date.
-8. Zero-value Rent.
-9. Zero-value EB.
-10. Outstanding Balance with matching payments.
-11. Outstanding payment when an older Advance exists.
-12. Manual Fine waiver followed by cron execution.
-13. Deleted parent Rent/EB with existing pending Fine.
-14. Fine cleanup when expected amount is zero.
-15. Repeated cron execution without duplicate Fine records.
-16. Legitimate late Fine preservation.
-
-Include expected results for each scenario.
-
-### Section G — Manager Decisions Required
-
-Create a clear list of unresolved business decisions:
-
-1. Should EB Fine use the stored EB due date or college fine-master due day?
-2. Should a fully discounted EB bill waive its related Fine?
-3. How should partial Fine discounts affect the remaining balance?
-4. Should Outstanding Balance Rent rows generate Rent Fine?
-5. How should `OUTSTANDING_PAYMENT` be allocated?
-6. Should manual Fine removal mean permanent waiver?
-
-Mark each decision as `PENDING MANAGER APPROVAL`.
-
-### Section H — Implementation Sequence
-
-Prepare a safe implementation order:
-
-1. Complete and verify backup.
-2. Review the existing code and confirm root causes.
-3. Obtain manager approval for unresolved business rules.
-4. Implement backend fixes.
-5. Implement frontend fixes if required.
-6. Add regression tests.
-7. Test using a separate test database.
-8. Prepare a production reconciliation report.
-9. Review affected historical Fine records before any correction.
-10. Obtain approval before production deployment.
-11. Deploy with a rollback plan.
-12. Verify production behavior after deployment.
-
-Do not mass-delete, mass-update, or automatically waive historical production Fine records.
-
----
-
-## 4. Important Audit Safety Warning
-
-A previous production audit reported that a `GET /fees` request triggered `ensureInvoiceNumbers()` and backfilled invoice numbers on 5 rows.
-
-Therefore:
-
-- Do not call `/fees` or other API endpoints that may have write side effects during this task.
-- Use read-only SQL queries for further production verification.
-- Do not run any UPDATE, INSERT, DELETE, TRUNCATE, ALTER, or migration commands on production.
-- Do not change amounts, payment statuses, paid dates, invoice numbers, or deletion flags.
-
----
-
-## 5. Strict Restrictions
-
-This entire task is documentation and backup only.
-
-**Absolutely do not:**
-
-- Modify frontend or backend source code.
-- Implement any bug fixes.
-- Modify production database records.
-- Run database migrations.
-- Delete or waive any Fine records.
-- Restart PM2.
-- Deploy or rebuild production.
-- Change cron schedules.
-- Modify environment variables.
-- Overwrite existing backup files or documentation.
-
-You may inspect source code and use read-only database queries.
-
-If any operation may modify production, stop and report before executing it.
-
-## 6. Final Output
-
-At completion, provide:
-
-1. Exact production database backup path.
-2. Backup file size.
-3. Backup verification status.
-4. Exact Markdown report path.
-5. Git commit hash recorded.
-6. List of bugs documented.
-7. List of pending manager decisions.
-8. Confirmation that no application code or production business data was intentionally modified.
-9. Any warnings or limitations.
-
-**Final requirement: Create one complete, technically accurate Markdown report containing the backup details, production bug evidence, root cause analysis, proposed fixes, regression test plan, manager decisions, and safe implementation sequence.**
-
-Do not implement any fixes until I review and explicitly approve the plan.
+1. Total zero-Rent candidates.
+2. Total zero-EB candidates.
+3. Total manually deleted and recreated Fine candidates.
+4. Unique affected student count.
+5. Total candidate Fine amount.
+6. Separate verified and uncertain cases.
+7. Exact record IDs proposed for cleanup.
+8. SQL queries and evidence used.
+9. Any cases that need manager clarification.
+
+### STRICT SAFETY RULES
+
+- DO NOT DELETE ANY FINE.
+- DO NOT UPDATE ANY DATABASE RECORD.
+- DO NOT MODIFY SOURCE CODE.
+- DO NOT RUN MIGRATIONS.
+- DO NOT RUN OR TRIGGER FINE CRON.
+- DO NOT RESTART PM2.
+- DO NOT DEPLOY.
+- DO NOT CHANGE DISCOUNT DATA.
+- DO NOT MODIFY OR REPLACE THE BACKUP.
+
+This is an investigation and reporting task only. Finish by showing the report path and a concise summary of the candidate counts.
