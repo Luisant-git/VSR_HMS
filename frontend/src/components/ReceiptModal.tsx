@@ -117,9 +117,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
     ? ''
     : rawReceiptRemarks;
   const billingMonthValue = resolveFeeBillingMonth(detailFee) || '-';
-  const dueDateValue = detailFee?.dueDate
-    ? new Date(detailFee.dueDate).toLocaleDateString('en-GB')
-    : '';
   const pendingBalance = descriptionValue('Pending Balance');
   const displayPendingBalance = parseMoney(pendingBalance);
 
@@ -271,7 +268,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
         address: address || undefined,
         hostelPhone: phone || undefined,
         billingMonth: billingMonthValue !== '-' ? billingMonthValue : undefined,
-        dueDate: dueDateValue || undefined,
         paymentMode: paymentMode || paymentMethod || 'CASH',
         gatewayMethod: razorpayPaymentId ? `Razorpay (${razorpayPaymentId})` : (paymentMethod || 'Manual'),
         pendingBalance: displayPendingBalance,
@@ -854,7 +850,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ fee, onClose }) => {
                     <tr><td>Registration No</td><td>{primaryStudent?.manualRegsiName || primaryStudent?.regNo || 'N/A'}</td></tr>
                     <tr><td>Room No</td><td>{primaryStudent?.roomNo || 'N/A'}</td></tr>
                     <tr><td>Billing Month</td><td>{billingMonthValue}</td></tr>
-                    {dueDateValue && <tr><td>Due Date</td><td>{dueDateValue}</td></tr>}
                   </tbody>
                 </table>
               </div>
