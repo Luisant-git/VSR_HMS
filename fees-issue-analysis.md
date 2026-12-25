@@ -1,108 +1,74 @@
-## VSR_HMS – Production Fine Cleanup Candidate List (READ-ONLY)
+## VSR_HMS – Production Student-wise Zero Rent/EB vs Pending Fine Report
 
-A production database backup has already been created:
+I need a student-wise report from the Production database.
 
-`/root/VSR_HMS/backups/production-fees-fine-20261225_113912/VSR_HMS_20261225_113912_IST.dump`
+### Main objective
 
-### Objective
+Find ALL students for whom:
 
-Prepare a complete, verified list of Production Fine records that may need cleanup for these two bugs only:
+- Rent displays ₹0 AND Fine is still showing as payable.
+- EB displays ₹0 AND Fine is still showing as payable.
+- Both Rent and EB display ₹0 AND Fine is still showing as payable.
 
-1. Rent / EB payable is ₹0, but an old pending Fine is still displayed.
-2. Admin manually deleted a Fine, but the Fine Cron recreated it.
+I specifically need to know WHICH STUDENTS have this issue.
 
-### 1. Zero Rent / EB candidates
+### Required investigation
 
-Identify students where:
+1. Read the Production database using read-only SQL queries.
+2. Follow the same logic used by the Fees page to determine displayed Rent, EB and payable Fine amounts.
+3. Include students who have received discounts.
+4. Match the exact student, fee type and billing month.
+5. Check both current and previous billing months if the Fees page displays their Fine.
+6. Do not assume that a Fine is invalid merely because Rent or EB is ₹0. Show the actual data and evidence.
 
-- Final effective Rent payable is ₹0 after existing discounts and payments.
-- Final effective EB payable is ₹0 after existing discounts and payments.
-- A related pending system-generated Fine still exists.
-- Match the correct student, fee type, and billing month.
+### Required report
 
-Include students who previously received discounts. Do not exclude them.
+Create `VSR_HMS_ZERO_RENT_EB_WITH_PAYABLE_FINE_REPORT.md`.
 
-Do not treat a partially payable Rent / EB balance as zero.
+Prepare these separate sections:
 
-### 2. Manually deleted Fine candidates
+**Section A – Rent ₹0 but Fine Payable**
 
-Inspect:
+| Student Name | Student ID | Room | Billing Month | Rent Displayed | Fine Payable | Fine Record ID |
 
-- Fine deletion service logic.
-- Fine deletion audit/history records.
-- Existing FineWaiver records.
-- Fine Cron generation history and descriptions.
-- Deleted Fine records and subsequently recreated Fine records, where traceable.
+**Section B – EB ₹0 but Fine Payable**
 
-Identify cases where an admin deleted a Fine but the cron later recreated the same Fine.
+| Student Name | Student ID | Room | Billing Month | EB Displayed | Fine Payable | Fine Record ID |
 
-Do not assume every deleted Fine was recreated. Provide evidence for each candidate.
+**Section C – Both Rent ₹0 and EB ₹0 but Fine Payable**
 
-### 3. Required report columns
+| Student Name | Student ID | Room | Billing Month | Rent | EB | Fine Payable | Fine Record ID |
 
-Prepare separate tables for both categories.
+### Additional details for every student
 
-| Column | Required information |
-|---|---|
-| Student Name | Student name |
-| Student ID | Exact ID |
-| Room | Room number |
-| Fee Type | Rent / EB |
-| Billing Month | Relevant month |
-| Original Fee | Original amount |
-| Discount | Existing discount amount |
-| Paid Amount | Amount already paid |
-| Effective Payable | Final payable balance |
-| Pending Fine | Current pending Fine amount |
-| Fine Record ID | Exact database record ID |
-| Reason | Why it qualifies for cleanup |
-| Evidence | Relevant transaction / deletion history |
+- Original Rent / EB amount.
+- Discount amount.
+- Paid amount.
+- Final effective payable amount.
+- Fine amount and status.
+- Fine category and description.
+- Whether Fine is system-generated or manually added, if verifiable.
+- Exact reason why Fine is still payable.
+- Whether it appears to be a stale/incorrect Fine or a potentially legitimate pending Fine.
 
-For manually deleted Fine cases, additionally include:
-- Original Fine ID, if available.
-- Original deletion date.
-- Admin deletion evidence.
-- Recreated Fine ID.
-- Recreated Fine date.
-- Evidence linking both records.
+### Summary
 
-### 4. Verification rules
+Show:
+- Total unique affected students.
+- Total Rent ₹0 with Fine payable.
+- Total EB ₹0 with Fine payable.
+- Total both Rent and EB ₹0 with Fine payable.
+- Total pending Fine amount across the affected students.
+- Verified incorrect Fine candidates separately from legitimate/uncertain cases.
 
-- Use read-only SQL queries against Production.
-- Do not call GET /fees or other endpoints that may modify data.
-- Follow existing backend calculation logic when determining effective payable amounts.
-- Verify billing month and fee type carefully.
-- Do not include legitimate pending Fine records.
-- Do not change discount calculations or existing business rules.
-- Identify uncertain cases separately instead of guessing.
+### STRICT RULES
 
-### 5. Final output
+- READ-ONLY investigation only.
+- Do not delete or update any records.
+- Do not modify code, discounts or Fine calculations.
+- Do not run Fine Cron.
+- Do not restart PM2 or deploy.
+- Do not use GET /fees if it triggers database writes.
+- Use Production database SELECT queries and the existing Fees page calculation logic.
 
-Create:
-
-`VSR_HMS_PRODUCTION_FINE_CLEANUP_CANDIDATES.md`
-
-Include:
-1. Total zero-Rent candidates.
-2. Total zero-EB candidates.
-3. Total manually deleted and recreated Fine candidates.
-4. Unique affected student count.
-5. Total candidate Fine amount.
-6. Separate verified and uncertain cases.
-7. Exact record IDs proposed for cleanup.
-8. SQL queries and evidence used.
-9. Any cases that need manager clarification.
-
-### STRICT SAFETY RULES
-
-- DO NOT DELETE ANY FINE.
-- DO NOT UPDATE ANY DATABASE RECORD.
-- DO NOT MODIFY SOURCE CODE.
-- DO NOT RUN MIGRATIONS.
-- DO NOT RUN OR TRIGGER FINE CRON.
-- DO NOT RESTART PM2.
-- DO NOT DEPLOY.
-- DO NOT CHANGE DISCOUNT DATA.
-- DO NOT MODIFY OR REPLACE THE BACKUP.
-
-This is an investigation and reporting task only. Finish by showing the report path and a concise summary of the candidate counts.
+Generate the Markdown report and show its path and summary.
