@@ -299,7 +299,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     legacyLateFineItems.map((fee: any) => fee.id),
   );
 
-  const displayCurrentItems = shouldUseSplitFineRows
+  const baseDisplayItems = shouldUseSplitFineRows
     ? [
       ...selectableCurrentItems.filter(
         (fee: any) => !legacyLateFineIds.has(fee.id),
@@ -316,6 +316,46 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
       })),
     ]
     : selectableCurrentItems;
+
+  // In Student Portal mode, if a parent fee (Rent / EB) has a live overdue fine
+  // in `fineQuote.fines` but no stored PENDING FINE row yet, surface it as a
+  // live fine item so Razorpay checkout collects the fine together with the fee.
+  const missingLiveFines: any[] = [];
+  if (isStudentMode && fineQuote.asOfDate === paymentDate && Array.isArray(fineQuote.fines)) {
+    for (const entry of fineQuote.fines) {
+      if ((entry.key !== 'rent' && entry.key !== 'eb') || Number(entry.amount) <= 0) continue;
+      const expectedParentType = entry.key === 'rent' ? 'RENT' : 'EB';
+      const hasMatchingFine = baseDisplayItems.some(
+        (f: any) => isFineFee(f) && getFineParentType(f) === expectedParentType,
+      );
+      if (hasMatchingFine) continue;
+      const parentFee = baseDisplayItems.find(
+        (f: any) => !isFineFee(f) && getFeeParentType(f) === expectedParentType,
+      );
+      if (!parentFee) continue;
+      const latestMonth =
+        Array.isArray(entry.months) && entry.months.length > 0
+          ? entry.months[entry.months.length - 1]
+          : null;
+      missingLiveFines.push({
+        id: `__LIVE_FINE__${entry.key}`,
+        isLiveFine: true,
+        fineKey: entry.key,
+        studentId: parentFee.studentId,
+        student: parentFee.student,
+        transactionType: 'FINE',
+        amount: Number(entry.amount) || 0,
+        billingMonth: latestMonth?.billingMonth || parentFee.billingMonth,
+        description: `Late fine accumulation - ${entry.label}${latestMonth?.monthLabel ? ` (${latestMonth.monthLabel})` : ''} for ${entry.daysOverdue} days overdue (₹${entry.rate}/day)`,
+        status: 'PENDING',
+      });
+    }
+  }
+
+  const displayCurrentItems =
+    missingLiveFines.length > 0
+      ? [...baseDisplayItems, ...missingLiveFines]
+      : baseDisplayItems;
 
   /**
    * Returns the date-based amount for a stored FINE row.
@@ -1180,7 +1220,7 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
           ...activeItemsToPay.map(item => ({
             feeId: item.isUpcomingAdvanceRent ? '__UPCOMING_RENT__' : item.id,
             months: getMultiplier(item.transactionType),
-            ...(item.isUpcomingAdvanceRent && item.billingMonth ? { billingMonth: item.billingMonth } : {}),
+            ...((item.isUpcomingAdvanceRent || item.isLiveFine) && item.billingMonth ? { billingMonth: item.billingMonth } : {}),
           })),
           ...(hasUpcomingRentPayment
             ? [{ feeId: '__UPCOMING_RENT__', months: upcomingMonths, billingMonth: nextUpcomingMonthStr }]

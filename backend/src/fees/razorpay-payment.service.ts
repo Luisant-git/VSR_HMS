@@ -22,6 +22,15 @@ const PENDING_RECONCILE_COOLDOWN_MS = 30 * 1000;
 const PENDING_RECONCILE_MIN_AGE_MS = 20 * 1000;
 const PENDING_RECONCILE_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Format a Date as YYYY-MM-DD in Asia/Kolkata (IST) to match frontend business dates. */
+const toIstYmd = (date: Date): string =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+
 type StoredFeeItem = { feeId: string; months: number; billingMonth?: string };
 type GatewayOrderRequest = {
   amount: number;
@@ -248,7 +257,7 @@ export class RazorpayPaymentService {
 
     const selectedIds = feeItems
       .map((item) => item.feeId)
-      .filter((id) => id !== '__UPCOMING_RENT__');
+      .filter((id) => id !== '__UPCOMING_RENT__' && !id.startsWith('__LIVE_FINE__'));
     if (new Set(selectedIds).size !== selectedIds.length) {
       throw new BadRequestException('A fee cannot be selected more than once.');
     }
@@ -283,6 +292,23 @@ export class RazorpayPaymentService {
           grossPaise,
         );
         totalPaise += Math.max(0, grossPaise - creditPaise);
+        continue;
+      }
+      if (item.feeId.startsWith('__LIVE_FINE__')) {
+        const fineKey = item.feeId.replace('__LIVE_FINE__', '');
+        const todayIstYmd = toIstYmd(new Date());
+        const quote =
+          typeof this.feesService?.previewFine === 'function'
+            ? await this.feesService.previewFine(student.id, todayIstYmd)
+            : null;
+        const entry = Array.isArray((quote as any)?.fines)
+          ? (quote as any).fines.find((f: any) => f.key === fineKey)
+          : null;
+        const fineAmt = Number(entry?.amount || 0);
+        if (fineAmt <= 0) {
+          throw new BadRequestException('Selected fine is no longer payable.');
+        }
+        totalPaise += Math.round(fineAmt * 100);
         continue;
       }
       const fee = feeById.get(item.feeId);
@@ -851,7 +877,7 @@ export class RazorpayPaymentService {
           const selections = this.readFeeItems(order.feeItems);
           const feeIds = selections
             .map((item) => item.feeId)
-            .filter((id) => id !== '__UPCOMING_RENT__');
+            .filter((id) => id !== '__UPCOMING_RENT__' && !id.startsWith('__LIVE_FINE__'));
           const fees = feeIds.length
             ? await tx.feeTransaction.findMany({
               where: {
@@ -934,6 +960,56 @@ export class RazorpayPaymentService {
                     studentId: order.studentId,
                     transactionType: 'RENT',
                     amount: finalAmount,
+                    status: 'COMPLETED',
+                    billingMonth,
+                    description,
+                    paymentMode: 'RAZORPAY',
+                    paidDate,
+                    razorpayOrderId: orderId,
+                    razorpayPaymentId: paymentId,
+                    paymentStatus,
+                    paymentMethod,
+                  },
+                });
+              }
+              if (selection.feeId.startsWith('__LIVE_FINE__')) {
+                const fineKey = selection.feeId.replace('__LIVE_FINE__', '');
+                const label = fineKey === 'rent' ? 'Rent' : fineKey === 'eb' ? 'EB' : 'Mess';
+                // Evaluate fine as of order creation date in IST so the recorded fine
+                // matches the exact amount charged in Razorpay even across midnight.
+                const orderIstYmd = toIstYmd(order.createdAt ? new Date(order.createdAt) : paidDate);
+                const quote =
+                  typeof this.feesService?.previewFine === 'function'
+                    ? await this.feesService.previewFine(order.studentId, orderIstYmd)
+                    : null;
+                const entry = Array.isArray((quote as any)?.fines)
+                  ? (quote as any).fines.find((f: any) => f.key === fineKey)
+                  : null;
+                const fineAmount = Number(entry?.amount || 0);
+                const latestMonth =
+                  Array.isArray(entry?.months) && entry.months.length > 0
+                    ? entry.months[entry.months.length - 1]
+                    : null;
+                const billingMonth = selection.billingMonth || latestMonth?.billingMonth || undefined;
+                const baseDesc = `Late fine accumulation - ${label}${latestMonth?.monthLabel ? ` (${latestMonth.monthLabel})` : ''} for ${Number(entry?.daysOverdue || 0)} days overdue (₹${Number(entry?.rate || 0)}/day)`;
+                const description = this.buildPaidDescription(baseDesc, 1, paymentId);
+
+                await tx.feeTransaction.deleteMany?.({
+                  where: {
+                    studentId: order.studentId,
+                    transactionType: 'FINE',
+                    status: 'PENDING',
+                    deletedAt: null,
+                    description: { startsWith: `Late fine accumulation - ${label}`, mode: 'insensitive' },
+                    ...(billingMonth ? { billingMonth } : {}),
+                  },
+                });
+
+                return tx.feeTransaction.create({
+                  data: {
+                    studentId: order.studentId,
+                    transactionType: 'FINE',
+                    amount: fineAmount,
                     status: 'COMPLETED',
                     billingMonth,
                     description,

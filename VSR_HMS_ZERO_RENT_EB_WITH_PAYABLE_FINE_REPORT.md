@@ -777,3 +777,76 @@ ORDER BY s."regNo", w."billingMonth", w."feeType";
 4. **Sneka.S Rent ₹1,000:** decide whether to remove the entire outstanding-allocation-driven ₹1,000 or retain a smaller ₹200 component for the actual late December Rent paid 09-Dec vs 05-Dec due day. The ₹800 excess above 4 late days is confirmed caused by the outstanding row being treated as rent and payments being allocated to the older ₹10,000 ADVANCE.
 5. **Manual deletion intent:** confirm whether admin deletions such as `ADMIN_REMOVE_EB_FINE_DEC_2026`, `ADMIN_MANUAL_FINE_REMOVAL` and `ADMIN_MANUAL_CURRENT_RENT_FINE_REMOVAL` were temporary removals or intended permanent waivers. Pending Fines were recreated by cron for Niveditha.N, Sneka.S, E.Kavitha and JEBA JENITA PEARLIN K J; no FineWaiver row was written. Do not convert historical deletions into waivers without approval.
 6. **Cleanup safety:** this report is investigative only. Before any correction, take/verify a fresh backup, obtain manager approval on the above policies, and verify the exact Fine record IDs against production immediately before any approved action.
+
+---
+
+## 10. Student Portal Razorpay Fine Investigation (Case A vs Case B)
+
+**Investigation mode:** Read-only code and report analysis. No source code, database records, cron jobs, or PM2 services were modified.
+
+### 10.1 Due Date Discrepancy (`10-Dec-2026` vs `15-Dec-2026`)
+
+- **Source of `10-Dec-2026` (`EB_BILL.dueDate`):**
+  In `backend/src/eb-bills/eb-bills.service.ts` (`create()`, line 130), `EB_BILL` `FeeTransaction` rows are created with `billingMonth: undefined` (`NULL` in DB) and:
+  ```ts
+  dueDate: new Date(new Date().setDate(new Date().getDate() + 7))
+  ```
+  For V.Nandhini (`4fcd3243-af25-423c-962f-d29fda495721`), the November EB bill was generated on `03-Dec-2026 18:38 IST`, producing stored `dueDate = 10-Dec-2026 18:38 IST`. `ReceiptModal.tsx` (`lines 120–122`) renders `detailFee.dueDate` directly, which is why the receipt displays `Due Date: 10/12/2026`.
+- **Source of `15-Dec-2026` (Fine calculation due date):**
+  Both `FineCronService.applyStudentFines()` (`fine-cron.service.ts`, line 191) and `FeesService.previewFine()` (`fees.service.ts`, lines 1020–1022) delegate to `getFinePeriods()` in `backend/src/common/fine-due-date.ts` (`lines 136–180`):
+  1. `resolveDueMonth()` (`lines 109–134`) sees `fee.billingMonth` is `NULL`, so it reads `fee.dueDate` (`10-Dec-2026`) **only** to determine `{ year: 2026, monthIndex: 11 }` (December 2026).
+  2. `getFinePeriods()` (`line 158`) then computes the actual due date via `getMonthlyDueDate(day, year, monthIndex)` using `day = getFineDueDay(config.collegeDueDate)`. For SSM (`POSTPAID`), `College.dueDate` day is **`15`**, yielding **`15-Dec-2026`**.
+  - **Result:** Both `previewFine()` and `FineCronService` use **`15-Dec-2026`**, ignoring the `10`th day stored on `EB_BILL.dueDate`.
+
+### 10.2 Evidence & Timestamps Available for Case A (V.Nandhini, `SEASIND26324` / `HST-2026-036`)
+
+From Section 7 of this report (read-only production export on `25-Dec-2026`):
+- **EB Bill (`4fcd3243-af25-423c-962f-d29fda495721`):** `COMPLETED`, `₹168.00`, stored `dueDate = 10-Dec-2026 18:38 IST`, **`paidDate = 20-Dec-2026 14:22 IST`**, `Ref: Razorpay pay_UEF24MBwcfZyTk`.
+- **Outstanding Payment (`d6f9150a-e64e-4268-bcb5-498d55edbb80`):** `COMPLETED`, `₹800.00`, **`paidDate = 20-Dec-2026 14:22 IST`**, `Ref: Razorpay pay_UEF24MBwcfZyTk` (total Razorpay receipt = `₹968.00`).
+- **Prior Completed Fine (`57ba4f7f-d177-442f-bed1-1adb91cc8f32`):** `COMPLETED`, `EB / 2026-12`, `amount: ₹0.00`, `paidDate = 24-Sep-2026 12:00 IST`, `Pending Balance: 968 | [PAY:OP-1797628877331-llrnicab]`.
+- **Current Pending Fine (`efa63cdc-ead3-42a6-b6c2-99b741b2aaef`):** `PENDING`, `EB / 2026-12`, `₹50.00` (`5 days overdue` × `₹10/day`: `15-Dec-2026` → `20-Dec-2026`).
+
+### 10.3 Root Cause Trace (Why Case B Included Fines, While Case A Did Not)
+
+1. **`StudentPortal.tsx` (`lines 214–226`):** `feesToPay` is built strictly from `student.transactions` matching `isCurrentCycleFee()` (existing `PENDING` rows) plus `historicalOutstanding.invoices`.
+2. **`CollectPaymentModal.tsx` (`lines 290–390`, `1177–1194`):** `previewFine()` returns `fineQuote`, which updates amounts only on **existing** `PENDING` `FINE` rows in `itemsToPay`. When no `PENDING` `FINE` row exists in `itemsToPay`, `activeItemsToPay` and `createRazorpayOrder()` only receive the parent `EB_BILL` / `RENT` IDs.
+3. **`RazorpayPaymentService.createOrder()` & `applyCapturedPayment()`:** Only process `FeeTransaction` IDs in `dto.feeItems` (plus `outstandingAmount` and `__UPCOMING_RENT__`).
+4. **Difference between Case A and Case B:**
+   - **Case B:** `PENDING` `RENT FINE` (`₹500`) and `EB FINE` (`₹100`) rows already existed in `FeeTransaction` at checkout time, so `StudentPortal.tsx` → `CollectPaymentModal.tsx` → `createRazorpayOrder()` included all 4 rows (`₹6,792`).
+   - **Case A:** No `PENDING` `EB FINE` row existed in `FeeTransaction` when V.Nandhini checked out on `20-Dec-2026 14:22 IST`, so Razorpay charged only `EB ₹168 + Outstanding ₹800 = ₹968`, and `FineCronService` created `efa63cdc` (`₹50`) afterward.
+
+### 10.4 Remaining Uncertainties (Require Direct Production VPS Read-Only Access)
+
+Because this local Windows workspace has no SSH key / direct connection to the production VPS (`VSR-HMS`) or its PM2 logs, the following timestamps could **not** be directly observed and require a read-only check on the VPS:
+1. Exact `createdAt` and `updatedAt` of `efa63cdc-ead3-42a6-b6c2-99b741b2aaef` (`EB FINE ₹50`) and `4fcd3243-af25-423c-962f-d29fda495721` (`EB_BILL ₹168`).
+2. Exact `RazorpayOrder` row (`createdAt`, `feeItems`, `amountPaise`, `status`) for `pay_UEF24MBwcfZyTk`.
+3. Exact PM2 log timestamps for `FineCronService` (`handleDailyFines`) before and after `20-Dec-2026 14:22 IST` (to confirm why `efa63cdc` did not exist at `14:22 IST` on `20-Dec-2026`).
+
+### 10.5 Final Production Timestamp Verification Status (Read-Only)
+
+- **Status:** **UNVERIFIED (Production VPS / DB access unavailable from local Windows workspace)** — `C:\Users\Administrator\.ssh` contains no SSH key or `config` file and `backend/.env` points only to local `VSR-HMS-local`. No timestamps were guessed or extrapolated.
+- **Unverified items for V.Nandhini (`SEASIND26324` / `pay_UEF24MBwcfZyTk` / `efa63cdc-ead3-42a6-b6c2-99b741b2aaef`):**
+  1. `FeeTransaction` `createdAt` / `updatedAt` for `efa63cdc-ead3-42a6-b6c2-99b741b2aaef` (`₹50` EB Fine).
+  2. `RazorpayOrder` `createdAt`, `updatedAt`, `feeItems`, and `status` for `pay_UEF24MBwcfZyTk`.
+  3. PM2 `FineCronService` execution timestamps on `20-Dec-2026`.
+  4. Direct timestamp proof of whether `efa63cdc-ead3-42a6-b6c2-99b741b2aaef` was created before or after Razorpay payment capture.
+
+**Read-only commands to run directly on the production VPS (no writes):**
+
+```bash
+sudo -u postgres env PGOPTIONS='-c default_transaction_read_only=on' psql -d "VSR-HMS" -X -c "
+SELECT id, \"transactionType\", status, amount, \"billingMonth\", \"dueDate\", \"paidDate\", \"createdAt\", \"updatedAt\", description
+FROM \"FeeTransaction\"
+WHERE id IN ('efa63cdc-ead3-42a6-b6c2-99b741b2aaef', '4fcd3243-af25-423c-962f-d29fda495721', 'd6f9150a-e64e-4268-bcb5-498d55edbb80');
+"
+
+sudo -u postgres env PGOPTIONS='-c default_transaction_read_only=on' psql -d "VSR-HMS" -X -c "
+SELECT id, \"orderId\", \"paymentId\", status, \"paymentStatus\", \"amountPaise\", \"feeItems\", \"createdAt\", \"updatedAt\"
+FROM \"RazorpayOrder\"
+WHERE \"paymentId\" = 'pay_UEF24MBwcfZyTk';
+"
+
+grep -n "FineCronService" ~/.pm2/logs/VSR_HMS-backend-out*.log | grep "12/20/2026\|2026-12-20"
+```
+
+

@@ -520,4 +520,365 @@ describe('RazorpayPaymentService signature checks', () => {
       'upi',
     );
   });
+
+  it('creates a COMPLETED FINE transaction when __LIVE_FINE__eb is captured online', async () => {
+    const ebFee = {
+      id: 'eb-1',
+      studentId: 'student-1',
+      transactionType: 'EB_BILL',
+      amount: 168,
+      description: 'EB Bill for 2026-11',
+      status: 'PENDING',
+    };
+    const createdFine = {
+      id: 'fine-live-1',
+      studentId: 'student-1',
+      transactionType: 'FINE',
+      amount: 50,
+      billingMonth: '2026-12',
+      status: 'COMPLETED',
+    };
+    const paidEb = { ...ebFee, status: 'COMPLETED' };
+    const order = {
+      id: 'checkout-live-1',
+      studentId: 'student-1',
+      orderId: 'order-live-1',
+      status: 'CREATED',
+      paymentId: null,
+      feeItems: [
+        { feeId: 'eb-1', months: 1 },
+        { feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' },
+      ],
+      outstandingAmountPaise: 0,
+    };
+    const tx = {
+      razorpayOrder: {
+        findUnique: vi.fn().mockResolvedValue(order),
+        update: vi.fn().mockResolvedValue({ ...order, status: 'PAID', paymentId: 'pay-live-1' }),
+      },
+      feeTransaction: {
+        findMany: vi.fn().mockResolvedValue([ebFee]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findUnique: vi.fn().mockResolvedValue(paidEb),
+        create: vi.fn().mockResolvedValue(createdFine),
+      },
+      student: { update: vi.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    };
+    const feesService = {
+      previewFine: vi.fn().mockResolvedValue({
+        fines: [
+          {
+            key: 'eb',
+            label: 'EB',
+            amount: 50,
+            daysOverdue: 5,
+            rate: 10,
+            months: [{ billingMonth: '2026-12', monthLabel: 'Dec 2026' }],
+          },
+        ],
+      }),
+    } as unknown as FeesService;
+
+    const paymentService = new RazorpayPaymentService(prisma as never, feesService);
+    const result = await paymentService['applyCapturedPayment'](
+      'order-live-1',
+      'pay-live-1',
+      'captured',
+      'upi',
+    );
+
+    expect(result).toMatchObject({
+      duplicate: false,
+      payments: [paidEb, createdFine],
+    });
+    expect(tx.feeTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          studentId: 'student-1',
+          transactionType: 'FINE',
+          amount: 50,
+          status: 'COMPLETED',
+          billingMonth: '2026-12',
+          paymentMode: 'RAZORPAY',
+        }),
+      }),
+    );
+  });
+
+  it('validates and includes both __LIVE_FINE__rent and __LIVE_FINE__eb in createOrder (Scenario 1)', async () => {
+    const rentFee = {
+      id: 'rent-1',
+      studentId: 'student-1',
+      transactionType: 'RENT',
+      amount: 6000,
+      description: 'Room Rent for November 2026',
+      status: 'PENDING',
+    };
+    const ebFee = {
+      id: 'eb-1',
+      studentId: 'student-1',
+      transactionType: 'EB_BILL',
+      amount: 192,
+      description: 'EB Bill for 2026-11',
+      status: 'PENDING',
+    };
+    const prisma = {
+      razorpayOrder: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockImplementation(async ({ data }: any) => ({ id: 'ord-row-1', ...data })),
+        update: vi.fn().mockImplementation(async ({ data }: any) => ({ id: 'ord-row-1', ...data })),
+      },
+      student: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'student-1',
+          name: 'Test Student',
+          mobileNo: '9999999999',
+          emailId: null,
+          rent: 6000,
+          advanceRentBalance: 0,
+          room: { rent: 6000 },
+        }),
+      },
+      feeTransaction: {
+        findMany: vi.fn().mockResolvedValue([rentFee, ebFee]),
+      },
+    };
+    const feesService = {
+      previewFine: vi.fn().mockResolvedValue({
+        fines: [
+          { key: 'rent', label: 'Rent', amount: 500, daysOverdue: 10, rate: 50 },
+          { key: 'eb', label: 'EB', amount: 100, daysOverdue: 10, rate: 10 },
+        ],
+      }),
+    } as unknown as FeesService;
+
+    const paymentService = new RazorpayPaymentService(prisma as never, feesService);
+    paymentService['createGatewayOrder'] = vi.fn().mockResolvedValue({
+      id: 'order_rzp_1',
+      amount: 679200,
+      currency: 'INR',
+    });
+
+    const res = await paymentService.createOrder({
+      studentId: 'student-1',
+      feeItems: [
+        { feeId: 'rent-1', months: 1 },
+        { feeId: '__LIVE_FINE__rent', months: 1, billingMonth: '2026-11' },
+        { feeId: 'eb-1', months: 1 },
+        { feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' },
+      ],
+      outstandingAmount: 0,
+      requestId: 'req-live-both-1',
+    });
+
+    expect(res.amount).toBe(679200); // (6000 + 500 + 192 + 100) * 100
+    expect(feesService.previewFine).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects __LIVE_FINE__ in createOrder when backend previewFine returns 0 (waiver/discount/zero fee - Scenarios 5, 6, 7)', async () => {
+    const ebFee = {
+      id: 'eb-1',
+      studentId: 'student-1',
+      transactionType: 'EB_BILL',
+      amount: 168,
+      description: 'EB Bill for 2026-11',
+      status: 'PENDING',
+    };
+    const prisma = {
+      razorpayOrder: { findUnique: vi.fn().mockResolvedValue(null) },
+      student: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'student-1',
+          name: 'Test Student',
+          mobileNo: '9999999999',
+          rent: 5000,
+          advanceRentBalance: 0,
+          room: { rent: 5000 },
+        }),
+      },
+      feeTransaction: { findMany: vi.fn().mockResolvedValue([ebFee]) },
+    };
+    const feesService = {
+      previewFine: vi.fn().mockResolvedValue({
+        fines: [{ key: 'eb', label: 'EB', amount: 0, daysOverdue: 0, rate: 10 }],
+      }),
+    } as unknown as FeesService;
+
+    const paymentService = new RazorpayPaymentService(prisma as never, feesService);
+    await expect(
+      paymentService.createOrder({
+        studentId: 'student-1',
+        feeItems: [
+          { feeId: 'eb-1', months: 1 },
+          { feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' },
+        ],
+        outstandingAmount: 0,
+        requestId: 'req-live-waived-1',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('does not create duplicate FINE on duplicate callback after __LIVE_FINE__ capture (Scenario 8)', async () => {
+    const orderPaid = {
+      id: 'checkout-dup-1',
+      studentId: 'student-1',
+      orderId: 'order-dup-1',
+      status: 'PAID',
+      paymentId: 'pay-dup-1',
+      feeItems: [{ feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' }],
+      outstandingAmountPaise: 0,
+    };
+    const tx = {
+      razorpayOrder: { findUnique: vi.fn().mockResolvedValue(orderPaid) },
+      feeTransaction: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'fine-live-1', transactionType: 'FINE', amount: 50 }]),
+        create: vi.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn((cb: any) => cb(tx)),
+    };
+    const paymentService = new RazorpayPaymentService(prisma as never, {} as FeesService);
+    const result = await paymentService['applyCapturedPayment']('order-dup-1', 'pay-dup-1', 'captured', 'upi');
+
+    expect(result).toMatchObject({ duplicate: true, orderId: 'order-dup-1' });
+    expect(tx.feeTransaction.create).not.toHaveBeenCalled();
+  });
+
+  it('uses Asia/Kolkata business date between 00:00 and 05:29 IST in createOrder (Issue 1)', async () => {
+    vi.useFakeTimers();
+    // 2026-12-25 02:30 IST === 2026-12-24 21:00 UTC
+    vi.setSystemTime(new Date('2026-12-24T21:00:00.000Z'));
+
+    try {
+      const ebFee = {
+        id: 'eb-1',
+        studentId: 'student-1',
+        transactionType: 'EB_BILL',
+        amount: 168,
+        description: 'EB Bill for 2026-11',
+        status: 'PENDING',
+      };
+      const prisma = {
+        razorpayOrder: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockImplementation(async ({ data }: any) => ({ id: 'ord-ist-1', ...data })),
+          update: vi.fn().mockImplementation(async ({ data }: any) => ({ id: 'ord-ist-1', ...data })),
+        },
+        student: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'student-1',
+            name: 'Test Student',
+            mobileNo: '9999999999',
+            rent: 5000,
+            advanceRentBalance: 0,
+            room: { rent: 5000 },
+          }),
+        },
+        feeTransaction: { findMany: vi.fn().mockResolvedValue([ebFee]) },
+      };
+      const feesService = {
+        previewFine: vi.fn().mockResolvedValue({
+          fines: [{ key: 'eb', label: 'EB', amount: 100, daysOverdue: 10, rate: 10 }],
+        }),
+      } as unknown as FeesService;
+
+      const paymentService = new RazorpayPaymentService(prisma as never, feesService);
+      paymentService['createGatewayOrder'] = vi.fn().mockResolvedValue({
+        id: 'order_rzp_ist',
+        amount: 26800,
+        currency: 'INR',
+      });
+
+      await paymentService.createOrder({
+        studentId: 'student-1',
+        feeItems: [
+          { feeId: 'eb-1', months: 1 },
+          { feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' },
+        ],
+        outstandingAmount: 0,
+        requestId: 'req-ist-boundary-1',
+      });
+
+      expect(feesService.previewFine).toHaveBeenCalledWith('student-1', '2026-12-25');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('records COMPLETED FINE using order.createdAt IST date when capture crosses midnight (Issue 2)', async () => {
+    vi.useFakeTimers();
+    // Capture happens on 2026-12-26 00:05 IST (2026-12-25 18:35 UTC)
+    vi.setSystemTime(new Date('2026-12-25T18:35:00.000Z'));
+
+    try {
+      const orderCreatedAt = new Date('2026-12-25T18:25:00.000Z'); // 2026-12-25 23:55 IST
+      const createdFine = {
+        id: 'fine-midnight-1',
+        studentId: 'student-1',
+        transactionType: 'FINE',
+        amount: 50,
+        billingMonth: '2026-12',
+        status: 'COMPLETED',
+      };
+      const order = {
+        id: 'checkout-midnight-1',
+        studentId: 'student-1',
+        orderId: 'order-midnight-1',
+        status: 'CREATED',
+        paymentId: null,
+        createdAt: orderCreatedAt,
+        feeItems: [{ feeId: '__LIVE_FINE__eb', months: 1, billingMonth: '2026-12' }],
+        outstandingAmountPaise: 0,
+      };
+      const tx = {
+        razorpayOrder: {
+          findUnique: vi.fn().mockResolvedValue(order),
+          update: vi.fn().mockResolvedValue({ ...order, status: 'PAID', paymentId: 'pay-midnight-1' }),
+        },
+        feeTransaction: {
+          findMany: vi.fn().mockResolvedValue([]),
+          deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+          create: vi.fn().mockResolvedValue(createdFine),
+        },
+        student: { update: vi.fn().mockResolvedValue({}) },
+      };
+      const prisma = {
+        $transaction: vi.fn((cb: any) => cb(tx)),
+      };
+      const feesService = {
+        previewFine: vi.fn().mockImplementation(async (_sid: string, asOfDate: string) => ({
+          fines: [
+            {
+              key: 'eb',
+              label: 'EB',
+              amount: asOfDate === '2026-12-25' ? 50 : 60,
+              daysOverdue: asOfDate === '2026-12-25' ? 5 : 6,
+              rate: 10,
+              months: [{ billingMonth: '2026-12', monthLabel: 'Dec 2026' }],
+            },
+          ],
+        })),
+      } as unknown as FeesService;
+
+      const paymentService = new RazorpayPaymentService(prisma as never, feesService);
+      await paymentService['applyCapturedPayment']('order-midnight-1', 'pay-midnight-1', 'captured', 'upi');
+
+      expect(feesService.previewFine).toHaveBeenCalledWith('student-1', '2026-12-25');
+      expect(tx.feeTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            amount: 50,
+            status: 'COMPLETED',
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
