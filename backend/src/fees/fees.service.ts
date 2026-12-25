@@ -324,6 +324,7 @@ export class FeesService {
             status: true,
             mobileNo: true,
             fatherMobileNo: true,
+            motherMobileNo: true,
             room: {
               select: {
                 rent: true,
@@ -711,6 +712,7 @@ export class FeesService {
             roomNo: true,
             mobileNo: true,
             fatherMobileNo: true,
+            motherMobileNo: true,
           },
         },
       },
