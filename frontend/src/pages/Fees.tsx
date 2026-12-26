@@ -1113,6 +1113,27 @@ const Fees = () => {
     }
   };
 
+  const collectibleFeesForRow = (fee: any) => {
+    const base = Array.isArray(fee?.feesList) ? fee.feesList : [fee];
+    const studentKey = getStudentKey(fee);
+    const { currentMonthStr } = getBillingMonths();
+    const existingIds = new Set(base.map((row: any) => row?.id).filter(Boolean));
+    const extraOverdueRent = fees.filter((row: any) => {
+      if (!row || row.status !== 'PENDING') return false;
+      if (existingIds.has(row.id)) return false;
+      if (getStudentKey(row) !== studentKey) return false;
+      const t = String(row.transactionType || '').toUpperCase();
+      if (!t.includes('RENT') || t === 'ADVANCE_RENT') return false;
+      if (isMessFee(row) || isOutstandingInvoice(row) || isImportedInvoice(row) || isPreviousSettledFee(row)) {
+        return false;
+      }
+      if ((Number(row.amount) || 0) <= 0.005) return false;
+      const bm = resolveFeeBillingMonth(row);
+      return Boolean(bm && bm <= currentMonthStr);
+    });
+    return extraOverdueRent.length > 0 ? [...base, ...extraOverdueRent] : base;
+  };
+
   const getExportFeeType = (fee: any) => {
     if (fee.displayStatus === 'Not Due') {
       return 'Not Due';
@@ -2606,7 +2627,7 @@ const Fees = () => {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
                           {fee.displayStatus === 'Unpaid' ? (
                             <button
-                              onClick={() => { setActiveFeeId(fee.id); setFeesToCollect(fee.feesList); }}
+                              onClick={() => { setActiveFeeId(fee.id); setFeesToCollect(collectibleFeesForRow(fee)); }}
                               className="ui-btn ui-btn-icon"
                               style={{ background: '#2563eb', color: '#ffffff', borderColor: '#2563eb' }}
                               title="Pay Now"
@@ -3179,7 +3200,7 @@ const Fees = () => {
                     const targetFee = outstandingModalData.fee;
                     setOutstandingModalData(null);
                     setActiveFeeId(targetFee.id);
-                    setFeesToCollect(targetFee.feesList);
+                    setFeesToCollect(collectibleFeesForRow(targetFee));
                   }}
                   className="ui-btn ui-btn-primary ui-btn-sm"
                 >

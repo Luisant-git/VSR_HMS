@@ -450,14 +450,17 @@ export const CollectPaymentModal: React.FC<CollectPaymentModalProps> = ({
     const isFine = type.includes('FINE');
 
     if (collegeCycle === 'POSTPAID') {
-      return isPostpaidPayableFee(f, previousBillingMonth);
+      return (
+        isPostpaidPayableFee(f, previousBillingMonth) ||
+        (!isFine && (isRentLike || isEb) && feeMonth <= currentBillingMonth)
+      );
     }
 
-    // PREPAID pays current-month rent in advance; EB from previous/current
-    // month is collected now; any overdue pending fine remains payable.
+    // PREPAID pays overdue + current-month rent and EB; future months remain
+    // excluded as upcoming. Any overdue pending fine remains payable.
     if (isFine) return true;
-    if (isRentLike) return feeMonth === currentBillingMonth;
-    if (isEb) return feeMonth === previousBillingMonth || feeMonth === currentBillingMonth;
+    if (isRentLike) return feeMonth <= currentBillingMonth;
+    if (isEb) return feeMonth <= currentBillingMonth;
     return feeMonth === previousBillingMonth || feeMonth === currentBillingMonth;
   };
   const filteredPayableItems = payableCurrentItems.filter(isPayableInCycle);
