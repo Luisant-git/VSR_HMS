@@ -5,6 +5,7 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
   formatDateInput,
   getFinePeriods,
+  isEligibleFineParent,
   latestDueDate,
   resolveFineThrough,
   sumFineDays,
@@ -1051,10 +1052,11 @@ export class FeesService {
     }> = [];
 
     for (const config of configs) {
-      const pendingParents = pending.filter((item) =>
-        config.types.includes(
-          String(item.transactionType || '').toUpperCase(),
-        ),
+      const pendingParents = pending.filter(
+        (item) =>
+          config.types.includes(
+            String(item.transactionType || '').toUpperCase(),
+          ) && isEligibleFineParent(item),
       );
       const typedFine = pendingLateFines.find(
         (item) => fineKeyFromDescription(item.description) === config.key,
@@ -1090,19 +1092,7 @@ export class FeesService {
         ) {
           return false;
         }
-        // Completed rows are only a fine basis when they carry a real billing
-        // month or due date (a genuine generated invoice). Imported/settled
-        // rows have neither, so their month is just the import date and must
-        // not invent a retroactive fine for a month that was already paid.
-        const completed =
-          String(item.status || '').toUpperCase() === 'COMPLETED';
-        if (completed && (Number(item.amount) || 0) <= 0) {
-          return false;
-        }
-        const hasSchedule = Boolean(
-          String(item.billingMonth || '').trim() || item.dueDate,
-        );
-        return !completed || hasSchedule;
+        return isEligibleFineParent(item);
       });
       const basisFees = pendingParents.length > 0 ? pendingParents : feesOfType;
       const basis = {

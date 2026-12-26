@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma.service';
-import { getFinePeriods, resolveFineThrough } from '../common/fine-due-date';
+import { getFinePeriods, isEligibleFineParent, resolveFineThrough } from '../common/fine-due-date';
 import { buildFineWaiverSet, isFinePeriodWaived } from '../common/fine-waiver';
 import {
   FineKey,
@@ -185,15 +185,7 @@ export class FineCronService {
 
       const parents = feeRows
         .filter((t: any) => config.matches(String(t.transactionType || '').toUpperCase()))
-        .filter((t: any) => {
-          // Completed rows only count when they carry a real billing month or
-          // due date (a genuine invoice) AND had a non-zero payable amount
-          // (fully discounted ₹0-net bills have ₹0 payable and must not accrue fines).
-          const completed = String(t.status || '').toUpperCase() === 'COMPLETED';
-          if (completed && (Number(t.amount) || 0) <= 0) return false;
-          const hasSchedule = Boolean(String(t.billingMonth || '').trim() || t.dueDate);
-          return !completed || hasSchedule;
-        })
+        .filter((t: any) => isEligibleFineParent(t))
         .map((t: any) => ({ ...t, fineThrough: fineThroughByFee.get(t) ?? null }));
       if (parents.length === 0) continue;
 

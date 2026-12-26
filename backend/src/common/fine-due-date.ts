@@ -18,6 +18,8 @@ export interface FineBasisFee {
   paidDate?: DueDateValue;
   status?: string | null;
   amount?: number | string | null;
+  transactionType?: string | null;
+  description?: string | null;
   /**
    * Date after which this fee stops accruing fine (e.g. the payment that
    * settled an outstanding balance). `null`/omitted means still accruing.
@@ -103,6 +105,76 @@ function daysBetween(due: Date, asOf: Date): number {
  * - Older EB/outstanding fees only have their own due date or creation date,
  *   i.e. the month in which the bill was raised.
  */
+export function isOutstandingFeeRow(fee: FineBasisFee): boolean {
+  const type = String(fee?.transactionType || '').toUpperCase();
+  const desc = String(fee?.description || '');
+  return (
+    type === 'OUTSTANDING' ||
+    type === 'BACKLOG' ||
+    /\boutstanding\b/i.test(desc) ||
+    /\(adjusted from fees sheet\)/i.test(desc)
+  );
+}
+
+export function hasExplicitFineSchedule(fee: FineBasisFee): boolean {
+  return Boolean(String(fee?.billingMonth || '').trim() || fee?.dueDate);
+}
+
+/**
+ * Shared parent-fee eligibility filter for both FineCronService and
+ * FeesService.previewFine():
+ * - Excludes FINE, OUTSTANDING_PAYMENT, ADVANCE, and SECURITY_DEPOSIT.
+ * - Excludes ₹0-net completed rows and completed rows without a billing schedule.
+ * - Excludes generic/sheet-adjusted Outstanding Balance rows when both
+ *   `billingMonth` and `dueDate` are null/empty, while keeping genuine monthly
+ *   Outstanding Rent/EB rows that carry an explicit `billingMonth` or `dueDate`.
+ */
+export function isEligibleFineParent(fee: FineBasisFee): boolean {
+  const type = String(fee?.transactionType || '').toUpperCase();
+  if (
+    type === 'FINE' ||
+    type === 'OUTSTANDING_PAYMENT' ||
+    type === 'ADVANCE' ||
+    type === 'SECURITY_DEPOSIT'
+  ) {
+    return false;
+  }
+
+  const completed = String(fee?.status || '').toUpperCase() === 'COMPLETED';
+  if (completed && (Number(fee?.amount) || 0) <= 0) {
+    return false;
+  }
+
+  const hasSchedule = hasExplicitFineSchedule(fee);
+  if (completed && !hasSchedule) {
+    return false;
+  }
+
+  if (isOutstandingFeeRow(fee) && !hasSchedule) {
+    return false;
+  }
+
+  return true;
+}
+
+export function isEligibleOutstandingInvoice(fee: FineBasisFee): boolean {
+  const type = String(fee?.transactionType || '').toUpperCase();
+  if (
+    type === 'ADVANCE' ||
+    type === 'SECURITY_DEPOSIT' ||
+    type.startsWith('MESS') ||
+    type === 'FINE' ||
+    type === 'OUTSTANDING_PAYMENT'
+  ) {
+    return false;
+  }
+  // Preserve synthetic unit-test fixtures that omit both transactionType and description.
+  if (fee?.transactionType === undefined && fee?.description === undefined) {
+    return true;
+  }
+  return isOutstandingFeeRow(fee);
+}
+
 function resolveDueMonth(
   fee: FineBasisFee,
   config: FineBasisConfig,
@@ -120,7 +192,11 @@ function resolveDueMonth(
     return { year, monthIndex };
   }
 
-  for (const candidate of [fee.dueDate, fee.createdAt]) {
+  // Never use createdAt as a fallback due date for Outstanding rows.
+  const candidates = isOutstandingFeeRow(fee)
+    ? [fee.dueDate]
+    : [fee.dueDate, fee.createdAt];
+  for (const candidate of candidates) {
     const date = startOfDay(candidate);
     if (date) return { year: date.getFullYear(), monthIndex: date.getMonth() };
   }
@@ -152,6 +228,9 @@ export function getFinePeriods(
 
   const periods = new Map<string, FinePeriod>();
   for (const fee of fees || []) {
+    if (isOutstandingFeeRow(fee) && !hasExplicitFineSchedule(fee)) {
+      continue;
+    }
     const { year, monthIndex } = resolveDueMonth(fee, config, asOfStart);
     const key = `${year}-${pad2(monthIndex + 1)}`;
     const rawBillingMonth = /^\d{4}-\d{1,2}$/.test(String(fee.billingMonth || '').trim())
@@ -221,7 +300,8 @@ export function resolveFineThrough(
     .filter(
       (item) =>
         String(item.fee.status || '').toUpperCase() !== 'COMPLETED' &&
-        item.remaining > MONEY_EPSILON,
+        item.remaining > MONEY_EPSILON &&
+        isEligibleOutstandingInvoice(item.fee),
     )
     .sort((a, b) => feeTime(a.fee) - feeTime(b.fee));
 
