@@ -1,0 +1,42 @@
+{
+  "mode": "EXECUTE",
+  "executedAt": "2026-12-26T06:51:44.221Z",
+  "student": {
+    "id": "ea22387c-c902-4025-a8e5-4aa522949d81",
+    "name": "Jesi.S",
+    "regNo": "228",
+    "manualRegsiName": "SEASIND26228",
+    "roomNo": "A12",
+    "monthlyRent": 6000
+  },
+  "paidDate": "2026-12-26T06:30:00.000Z",
+  "paymentMode": "CASH",
+  "rent": {
+    "id": "bfd0f865-96de-42f1-9594-1fd75c6e9a78",
+    "invoiceNumber": "INV-2026-1395",
+    "billingMonth": "2026-11",
+    "previousStatus": "PENDING",
+    "previousAmount": 6000,
+    "newStatus": "COMPLETED",
+    "newAmount": 18000,
+    "months": 3,
+    "newDescription": "Room Rent for November 2026 | Paid for 3 Months (Nov - Jan 2027)",
+    "rentPaidUntil": "2027-01-31T06:30:00.000Z",
+    "expectedAdvanceRentBalance": 6000
+  },
+  "removedFine": {
+    "id": "033a1095-8b2c-4ac7-9ac8-190cc2e209c9",
+    "invoiceNumber": "INV-2026-2610",
+    "amount": 550,
+    "billingMonth": "2026-11",
+    "description": "Late fine accumulation - Rent (Nov 2026) for 11 days overdue (₹50/day)",
+    "deletedBy": "ADMIN_REMOVE_NOV_RENT_FINE_DEC_2026"
+  },
+  "fineWaiver": {
+    "studentId": "ea22387c-c902-4025-a8e5-4aa522949d81",
+    "billingMonth": "2026-11",
+    "feeType": "rent",
+    "reason": "ADMIN_DELETED_FINE:ADMIN_REMOVE_NOV_RENT_FINE_DEC_2026"
+  },
+  "coveredPendingRentRows": []
+}

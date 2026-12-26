@@ -49,6 +49,21 @@ const parseDiscountAmount = (fee: any): number => {
   return Number.isFinite(amount) ? roundMoney(amount) : 0;
 };
 
+// Legacy/imported multi-month rent records (no receipt metadata) are shown
+// like the old imported multi-month advances: no receipt/invoice details,
+// only "Paid till <month>" and the Advance Rent Balance. Multi-month payments
+// collected through the admin panel or online gateway carry receipt metadata
+// and keep showing their normal receipt.
+const isLegacyMultiMonthRentPaymentRow = (fee: any): boolean => {
+  if (String(fee?.status || '').toUpperCase() !== 'COMPLETED') return false;
+  if (String(fee?.transactionType || '').toUpperCase() !== 'RENT') return false;
+  const desc = String(fee?.description || '');
+  const match = desc.match(/Paid for\s+(\d+)\s+Months?/i);
+  if (!match || Number(match[1]) <= 1) return false;
+  const hasReceiptMeta = /\[PAY:|Original Amount:|Ref:\s*Razorpay/i.test(desc);
+  return !hasReceiptMeta;
+};
+
 const getSimpleFeeName = (fee: any): string => {
   const type = String(fee?.transactionType || '').toUpperCase();
   const desc = String(fee?.description || '').toLowerCase();
@@ -531,6 +546,10 @@ const Fees = () => {
       Number(fee.student?.advanceRentBalance || 0) > 0 ||
       (!isPreviousSettledFee(fee) && /Paid for \d+ Months/i.test(String(fee.description || '')));
     if (isPreviousSettledFee(fee) && !isPostpaidPayableNow && !(filter === 'MULTI_MONTH_RENT' && fee.status === 'COMPLETED' && hasMultiMonthAdvance)) return false;
+    // Legacy multi-month rent records follow the old imported-advance
+    // behaviour: hidden from the normal list, visible only under
+    // "Multi-Month Rent Paid".
+    if (isLegacyMultiMonthRentPaymentRow(fee) && filter !== 'MULTI_MONTH_RENT') return false;
 
     let match = true;
     if (filter === 'UNPAID' || filter === 'OUTSTANDING') {
@@ -926,7 +945,11 @@ const Fees = () => {
       // Do not display previous paid receipts prior to November 1, 2026
       const isPreNov = new Date(group.paidDate || group.createdAt) < new Date('2026-11-01T00:00:00');
       if (isPreNov && filter !== 'MULTI_MONTH_RENT') return;
-      if (isPreNov && filter === 'MULTI_MONTH_RENT') {
+      const isMultiMonthRentGroup =
+        Array.isArray(group.feesList) &&
+        group.feesList.length > 0 &&
+        group.feesList.every(isLegacyMultiMonthRentPaymentRow);
+      if ((isPreNov || isMultiMonthRentGroup) && filter === 'MULTI_MONTH_RENT') {
         group.isImportedAdvanceOnly = true;
       }
 
