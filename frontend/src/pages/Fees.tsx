@@ -1178,6 +1178,179 @@ const Fees = () => {
     XLSX.writeFile(workbook, "Fees_Report.xlsx");
   };
 
+  const handleExportMonthWiseExcel = () => {
+    const { currentMonthStr } = getBillingMonths();
+    const formatMonthHeader = (ym: string) => {
+      const m = /^(\d{4})-(\d{2})$/.exec(ym);
+      if (!m) return ym;
+      const year = Number(m[1]);
+      const date = new Date(year, Number(m[2]) - 1, 1);
+      if (ym === currentMonthStr) {
+        return `Current Month Rent(${date.toLocaleString('en-US', { month: 'long' })})`;
+      }
+      return `${date.toLocaleString('en-US', { month: 'short' })}-${String(year).slice(-2)}`;
+    };
+
+    const studentMap = new Map<
+      string,
+      {
+        student: any;
+        oldOutstanding: number;
+        byMonth: Map<string, { rent: number; eb: number; fine: number }>;
+        totalDue: number;
+      }
+    >();
+
+    const ensureEntry = (key: string, studentObj: any) => {
+      if (!studentMap.has(key)) {
+        const oldOutstanding = roundMoney(Math.max(0, outstandingTotals.get(key)?.remaining || 0));
+        studentMap.set(key, {
+          student: studentObj,
+          oldOutstanding,
+          byMonth: new Map(),
+          totalDue: oldOutstanding,
+        });
+      } else if (studentObj && !studentMap.get(key)!.student) {
+        studentMap.get(key)!.student = studentObj;
+      }
+      return studentMap.get(key)!;
+    };
+
+    for (const f of fees) {
+      if (!f || f.status !== 'PENDING' || isMessFee(f)) continue;
+      const key = getStudentKey(f);
+      if (isOutstandingInvoice(f)) {
+        ensureEntry(key, f.student);
+        continue;
+      }
+      if (isImportedInvoice(f)) continue;
+      const t = String(f.transactionType || '').toUpperCase();
+      const bucketKey = t.includes('RENT')
+        ? 'rent'
+        : t.includes('EB') || t.includes('ELECTRIC')
+          ? 'eb'
+          : t.includes('FINE')
+            ? 'fine'
+            : null;
+      if (!bucketKey) continue;
+      const month = resolveFeeBillingMonth(f) || currentMonthStr;
+      if (month > currentMonthStr) continue;
+      const amt = roundMoney(Number(f.amount) || 0);
+      if (amt <= 0.005) continue;
+      const entry = ensureEntry(key, f.student);
+      if (!entry.byMonth.has(month)) entry.byMonth.set(month, { rent: 0, eb: 0, fine: 0 });
+      const b = entry.byMonth.get(month)!;
+      b[bucketKey] = roundMoney(b[bucketKey] + amt);
+      entry.totalDue = roundMoney(entry.totalDue + amt);
+    }
+
+    outstandingTotals.forEach((totals, key) => {
+      if ((totals?.remaining || 0) <= 0.005 || studentMap.has(key)) return;
+      const sample = fees.find((f) => getStudentKey(f) === key);
+      ensureEntry(key, sample?.student);
+    });
+
+    const q = searchQuery.trim().toLowerCase();
+    const rows = Array.from(studentMap.values())
+      .filter((e) => e.totalDue > 0.005)
+      .filter((e) => {
+        const s = e.student || {};
+        const name = String(s.name || '').toLowerCase();
+        const regNo = String(s.manualRegsiName || s.regNo || '').toLowerCase();
+        const phone = String(s.mobileNo || s.fatherMobileNo || s.guardianMobileNo || '').toLowerCase();
+        const roomNo = String(s.roomNo || '');
+        const collegeName = typeof s.college === 'string' ? s.college : s.college?.name || '';
+        if (q && !name.includes(q) && !regNo.includes(q) && !phone.includes(q) && !roomNo.toLowerCase().includes(q)) {
+          return false;
+        }
+        if (selectedStudent?.value && selectedStudent.value !== 'ALL') {
+          const match =
+            s.regNo === selectedStudent.value ||
+            s.manualRegsiName === selectedStudent.value ||
+            getStudentKey({ student: s }) === selectedStudent.value;
+          if (!match) return false;
+        }
+        if (collegeFilter?.value && collegeFilter.value !== 'ALL' && collegeName !== collegeFilter.value) {
+          return false;
+        }
+        if (
+          collegeCategoryFilter?.value &&
+          collegeCategoryFilter.value !== 'ALL' &&
+          collegeCategoryOf(s.college) !== collegeCategoryFilter.value
+        ) {
+          return false;
+        }
+        if (roomFilter?.value && roomFilter.value !== 'ALL' && roomNo !== roomFilter.value) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => String(a.student?.name || '').localeCompare(String(b.student?.name || '')));
+
+    const activeMonths = new Set<string>([currentMonthStr]);
+    rows.forEach((e) => {
+      e.byMonth.forEach((b, m) => {
+        if (b.rent + b.eb + b.fine > 0.005) activeMonths.add(m);
+      });
+    });
+    const monthCols = Array.from(activeMonths).sort((a, b) => {
+      if (a === currentMonthStr) return -1;
+      if (b === currentMonthStr) return 1;
+      return b.localeCompare(a);
+    });
+
+    const h1: (string | number)[] = ['Student Name', 'Phone No', 'Room No', 'Old Standing'];
+    const h2: (string | number)[] = ['', '', '', ''];
+    const merges: XLSX.Range[] = [
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+      { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+      { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } },
+      { s: { r: 0, c: 3 }, e: { r: 1, c: 3 } },
+    ];
+    let cIdx = 4;
+    for (const m of monthCols) {
+      h1.push(formatMonthHeader(m), '', '');
+      h2.push('Rent', 'EB', 'Fine');
+      merges.push({ s: { r: 0, c: cIdx }, e: { r: 0, c: cIdx + 2 } });
+      cIdx += 3;
+    }
+    h1.push('Total Due');
+    h2.push('');
+    merges.push({ s: { r: 0, c: cIdx }, e: { r: 1, c: cIdx } });
+
+    const matrixRows = rows.map((entry) => {
+      const s = entry.student || {};
+      const phone = s.mobileNo || s.fatherMobileNo || s.guardianMobileNo || '';
+      const room = s.roomNo ? String(s.roomNo).replace(/^Room\s*/i, '') : '';
+      const row: (string | number)[] = [
+        `${s.name || 'Unknown'}${s.manualRegsiName || s.regNo ? ` (${s.manualRegsiName || s.regNo})` : ''}`,
+        phone,
+        room,
+        entry.oldOutstanding,
+      ];
+      for (const m of monthCols) {
+        const b = entry.byMonth.get(m) || { rent: 0, eb: 0, fine: 0 };
+        row.push(b.rent, b.eb, b.fine);
+      }
+      row.push(entry.totalDue);
+      return row;
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([h1, h2, ...matrixRows]);
+    ws['!merges'] = merges;
+    ws['!cols'] = [
+      { wch: 28 }, // Student Name
+      { wch: 15 }, // Phone No
+      { wch: 10 }, // Room No
+      { wch: 14 }, // Old Standing
+      ...monthCols.flatMap(() => [{ wch: 10 }, { wch: 10 }, { wch: 10 }]),
+      { wch: 12 }, // Total Due
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Month-wise Unpaid');
+    XLSX.writeFile(wb, `Month_Wise_Unpaid_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
   const handleDownloadOutstandingTemplate = () => {
     const uniqueStudents = new Map<string, any>();
     fees.forEach(f => {
@@ -1477,6 +1650,13 @@ const Fees = () => {
             </button>
             <button onClick={handleExportExcel} className="ui-btn ui-btn-success fees-action-btn">
               <FileSpreadsheet size={14} /> Export Excel
+            </button>
+            <button
+              onClick={handleExportMonthWiseExcel}
+              className="ui-btn ui-btn-soft fees-action-btn"
+              title="Export month-wise unpaid Rent, EB, Fine and Old Standing Excel"
+            >
+              <FileSpreadsheet size={14} /> Month-wise Unpaid Excel
             </button>
             <button
               onClick={() => setShowRoomPdfModal(true)}
