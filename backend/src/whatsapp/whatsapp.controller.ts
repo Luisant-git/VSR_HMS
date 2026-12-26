@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import { WhatsappService, FeeReceiptNotification } from './whatsapp.service';
 
 @Controller('whatsapp')
@@ -82,5 +82,52 @@ export class WhatsappController {
     }
     const sent = await this.whatsappService.sendStudentIdCard(body.phone, body.student);
     return { success: sent };
+  }
+
+  @Post('send-text')
+  async sendText(
+    @Req() req: any,
+    @Body()
+    body: {
+      phone: string;
+      message: string;
+      studentId?: string;
+      studentName?: string;
+      regNo?: string;
+      category?: string;
+    },
+  ) {
+    if (!body.phone) {
+      throw new BadRequestException('Phone number is required.');
+    }
+    if (!body.message) {
+      throw new BadRequestException('Message is required.');
+    }
+    return this.whatsappService.sendTextWithLog({
+      phone: body.phone,
+      message: body.message,
+      studentId: body.studentId,
+      studentName: body.studentName,
+      regNo: body.regNo,
+      category: body.category,
+      sentBy: req?.user?.name || req?.user?.email || req?.user?.id || undefined,
+    });
+  }
+
+  @Get('logs')
+  async getLogs(
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.whatsappService.getLogs({
+      status,
+      search,
+      fromDate,
+      toDate,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 }

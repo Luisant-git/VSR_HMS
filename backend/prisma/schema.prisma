@@ -789,3 +789,21 @@ model student_movement_logs {
   @@index([reg_no], map: "idx_student_movement_reg_no")
   @@index([student_id], map: "idx_student_movement_student")
 }
+
+model WhatsAppLog {
+  id           String   @id @default(uuid())
+  studentId    String?
+  studentName  String?
+  regNo        String?
+  phone        String
+  message      String
+  category     String   @default("FEE_REMINDER")
+  status       String
+  errorMessage String?
+  sentBy       String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([status])
+  @@index([studentId])
+}

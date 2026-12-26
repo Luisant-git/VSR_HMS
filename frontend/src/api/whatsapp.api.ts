@@ -111,3 +111,65 @@ export const sendStudentWhatsAppIdCard = async (
 
   return await res.json();
 };
+
+export interface WhatsAppLogRecord {
+  id: string;
+  studentId?: string | null;
+  studentName?: string | null;
+  regNo?: string | null;
+  phone: string;
+  message: string;
+  category: string;
+  status: 'SENT' | 'FAILED' | string;
+  errorMessage?: string | null;
+  sentBy?: string | null;
+  createdAt: string;
+}
+
+export const sendWhatsAppText = async (
+  phone: string,
+  message: string,
+  meta?: {
+    studentId?: string;
+    studentName?: string;
+    regNo?: string;
+    category?: string;
+  },
+): Promise<{ success: boolean; errorMessage?: string }> => {
+  const res = await fetch(`${BASE_URL}/whatsapp/send-text`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ phone, message, ...meta }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.message || 'Failed to send WhatsApp message');
+  }
+
+  return await res.json();
+};
+
+export const getWhatsAppLogs = async (params?: {
+  status?: string;
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+  limit?: number;
+}): Promise<WhatsAppLogRecord[]> => {
+  const qs = new URLSearchParams();
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.fromDate) qs.set('fromDate', params.fromDate);
+  if (params?.toDate) qs.set('toDate', params.toDate);
+  if (params?.limit) qs.set('limit', String(params.limit));
+
+  const query = qs.toString();
+  const res = await fetch(`${BASE_URL}/whatsapp/logs${query ? `?${query}` : ''}`, {
+    headers: getHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error('Failed to load WhatsApp logs');
+  }
+  return await res.json();
+};

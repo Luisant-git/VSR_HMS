@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard';
 import GateLogs from './pages/GateLogs';
 import LateWarnings from './pages/LateWarnings';
 import Fees from './pages/Fees';
+import WhatsAppLogs from './pages/WhatsAppLogs';
 import Hostellers from './pages/Hostellers';
 import Register from './pages/Register';
 import Rooms from './pages/Rooms';
@@ -127,6 +128,7 @@ function App() {
           <Route path="gate-logs" element={<GateLogs />} />
           <Route path="late-warnings" element={<LateWarnings />} />
           <Route path="fees" element={<Fees />} />
+          <Route path="whatsapp-logs" element={<WhatsAppLogs />} />
           <Route path="outpass" element={<Outpass />} />
           <Route path="vacated" element={<VacatedRecords />} />
           <Route path="clearance" element={<Navigate to="/vacated" replace />} />

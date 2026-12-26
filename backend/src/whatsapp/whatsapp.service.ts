@@ -399,4 +399,88 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       return false;
     }
   }
+
+  async sendTextWithLog(params: {
+    phone: string;
+    message: string;
+    studentId?: string;
+    studentName?: string;
+    regNo?: string;
+    category?: string;
+    sentBy?: string;
+  }): Promise<{ success: boolean; errorMessage?: string }> {
+    let errorMessage: string | undefined;
+    const jid = this.formatJid(params.phone);
+    if (!jid) {
+      errorMessage = 'Invalid phone number';
+    } else if (!this.sock || !this.isReady) {
+      errorMessage = 'WhatsApp is not connected';
+    }
+
+    const success = errorMessage
+      ? false
+      : await this.sendTextMessage(params.phone, params.message);
+
+    if (!success && !errorMessage) {
+      errorMessage = 'WhatsApp delivery failed or number not registered';
+    }
+
+    try {
+      await (this.prisma as any).whatsAppLog.create({
+        data: {
+          studentId: params.studentId || null,
+          studentName: params.studentName || null,
+          regNo: params.regNo || null,
+          phone: params.phone,
+          message: params.message,
+          category: params.category || 'FEE_REMINDER',
+          status: success ? 'SENT' : 'FAILED',
+          errorMessage: errorMessage || null,
+          sentBy: params.sentBy || null,
+        },
+      });
+    } catch (logErr) {
+      this.logger.warn(`Failed to save WhatsAppLog: ${logErr}`);
+    }
+
+    return { success, ...(errorMessage ? { errorMessage } : {}) };
+  }
+
+  async getLogs(filters?: {
+    status?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+    limit?: number;
+  }) {
+    const where: any = {};
+    const status = String(filters?.status || '').trim().toUpperCase();
+    if (status === 'SENT' || status === 'FAILED') {
+      where.status = status;
+    }
+    const search = String(filters?.search || '').trim();
+    if (search) {
+      where.OR = [
+        { studentName: { contains: search, mode: 'insensitive' } },
+        { regNo: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+        { message: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    if (filters?.fromDate || filters?.toDate) {
+      where.createdAt = {};
+      if (filters.fromDate) {
+        where.createdAt.gte = new Date(`${filters.fromDate}T00:00:00`);
+      }
+      if (filters.toDate) {
+        where.createdAt.lte = new Date(`${filters.toDate}T23:59:59.999`);
+      }
+    }
+
+    return (this.prisma as any).whatsAppLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(Math.max(Number(filters?.limit) || 200, 1), 1000),
+    });
+  }
 }

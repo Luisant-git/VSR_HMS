@@ -71,6 +71,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Late Warnings', to: '/late-warnings', perm: ['late_warnings'] },
       { label: 'Vacated', to: '/vacated', perm: ['clearance'] },
       { label: 'Fees', to: '/fees', perm: ['fees'] },
+      { label: 'WhatsApp Logs', to: '/whatsapp-logs', perm: ['fees'] },
       { label: 'Mess Attendance Reports', to: '/mess-attendance-reports', perm: ['mess_attendance_reports'] },
     ],
   },

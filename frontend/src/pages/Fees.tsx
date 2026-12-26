@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, type ChangeEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import { IndianRupee, Search, FileText, Wallet, FileSpreadsheet, X, Upload, Download, CheckCircle2, AlertTriangle, Trash2, RotateCcw, Eye } from 'lucide-react';
+import { IndianRupee, Search, FileText, Wallet, FileSpreadsheet, X, Upload, Download, CheckCircle2, AlertTriangle, Trash2, RotateCcw, Eye, Send } from 'lucide-react';
 import Select from 'react-select';
 import { toast } from 'react-toastify';
 import Swal from 'sweetalert2';
@@ -33,6 +33,7 @@ import { formatBillingMonth, formatBillingMonthOnly, formatBillingMonthShort, ge
 import { getOverdueDays } from '../utils/dueDate';
 import { buildFeeReconciliation } from '../utils/feeReconciliation';
 import { sendReceiptViaWhatsApp } from '../utils/whatsappReceipt';
+import { sendWhatsAppText } from '../api/whatsapp.api';
 
 // Keep the compact table readable: show "UPI / QR" and put the full
 // provider list in the cell's tooltip.
@@ -132,6 +133,8 @@ const Fees = () => {
   const [feesToCollect, setFeesToCollect] = useState<any[]>([]);
   const [activeFeeId, setActiveFeeId] = useState<string | null>(null);
   const [outstandingModalData, setOutstandingModalData] = useState<any>(null);
+  const [selectedFeeIds, setSelectedFeeIds] = useState<Set<string>>(new Set());
+  const [bulkWhatsappSending, setBulkWhatsappSending] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [importRows, setImportRows] = useState<FeeImportRow[] | null>(null);
@@ -1807,10 +1810,203 @@ const Fees = () => {
         </div>
       )}
 
+      {!(isDeveloper && showTrash) && selectedFeeIds.size > 0 && (() => {
+        const unpaidMatching = displayFees.filter((f: any) => f.displayStatus === 'Unpaid');
+        return (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              padding: '10px 14px',
+              marginBottom: '10px',
+              borderRadius: '10px',
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <strong style={{ color: '#166534', fontSize: '13px' }}>
+                {selectedFeeIds.size} unpaid row(s) selected
+              </strong>
+              {selectedFeeIds.size < unpaidMatching.length && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-soft ui-btn-sm"
+                  onClick={() => setSelectedFeeIds(new Set(unpaidMatching.map((f: any) => String(f.id))))}
+                >
+                  Select all {unpaidMatching.length} unpaid
+                </button>
+              )}
+              <button
+                type="button"
+                className="ui-btn ui-btn-soft ui-btn-sm"
+                onClick={() => setSelectedFeeIds(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ui-btn ui-btn-sm"
+              disabled={bulkWhatsappSending}
+              style={{ background: '#16a34a', color: '#ffffff', border: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={async () => {
+                const selectedRows = displayFees.filter(
+                  (f: any) => selectedFeeIds.has(String(f.id)) && f.displayStatus === 'Unpaid',
+                );
+                if (selectedRows.length === 0) {
+                  toast.error('Only Unpaid rows can be selected for WhatsApp reminders.');
+                  return;
+                }
+
+                const normalizePhone = (student: any) => {
+                  const raw = student?.mobileNo || student?.fatherMobileNo || student?.guardianMobileNo || '';
+                  const digits = String(raw).replace(/\D/g, '');
+                  if (digits.length === 10) return `91${digits}`;
+                  if (digits.length >= 10) return digits;
+                  return '';
+                };
+
+                const formatMsg = (fee: any) => {
+                  const name = fee.student?.name || 'Student';
+                  const regNo = fee.student?.manualRegsiName || fee.student?.regNo || '';
+                  const rent = roundMoney(Number(fee.rent) || 0);
+                  const eb = roundMoney(Number(fee.eb) || 0);
+                  const fine = roundMoney(Number(fee.fine) || 0);
+                  const currentTotal = roundMoney(rent + eb + fine);
+                  const outstanding = roundMoney(Number(getOutstandingColumnValue(fee)) || 0);
+                  const grandTotal = roundMoney(currentTotal + outstanding);
+
+                  const primaryFee = fee.feesList?.[0] || fee;
+                  const billingMonth = resolveFeeBillingMonth(primaryFee) || fee.billingMonth || '';
+                  const monthLabel = billingMonth ? formatBillingMonth(billingMonth) || billingMonth : 'Current Cycle';
+
+                  return [
+                    `Hello ${name}${regNo ? ` (${regNo})` : ''},`,
+                    ``,
+                    `*Hostel Fee Reminder – ${monthLabel}*`,
+                    ``,
+                    `Rent (₹${rent.toLocaleString('en-IN')}) + EB (₹${eb.toLocaleString('en-IN')}) + Fine (₹${fine.toLocaleString('en-IN')}) = ₹${currentTotal.toLocaleString('en-IN')}`,
+                    `Outstanding Balance = ₹${outstanding.toLocaleString('en-IN')}`,
+                    ``,
+                    `*Total Payable = ₹${grandTotal.toLocaleString('en-IN')}*`,
+                    ``,
+                    `Kindly make the payment at the earliest. Thank you.`,
+                  ].join('\n');
+                };
+
+                const escapeHtml = (value: string) =>
+                  String(value || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+
+                const prepared = selectedRows.map((fee: any) => {
+                  const name = fee.student?.name || 'Student';
+                  const regNo = fee.student?.manualRegsiName || fee.student?.regNo || '';
+                  const phone = normalizePhone(fee.student);
+                  const currentTotal = roundMoney((Number(fee.rent) || 0) + (Number(fee.eb) || 0) + (Number(fee.fine) || 0));
+                  const outstanding = roundMoney(Number(getOutstandingColumnValue(fee)) || 0);
+                  const grandTotal = roundMoney(currentTotal + outstanding);
+                  return { fee, name, regNo, phone, grandTotal, message: formatMsg(fee) };
+                });
+
+                const ready = prepared.filter((item: any) => Boolean(item.phone));
+                const skipped = prepared.filter((item: any) => !item.phone);
+
+                if (ready.length === 0) {
+                  toast.error('None of the selected unpaid students have a valid mobile number.');
+                  return;
+                }
+
+                const readyRowsHtml = ready
+                  .map(
+                    (item: any) =>
+                      `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #f1f5f9;"><span><strong>${escapeHtml(item.name)}</strong>${item.regNo ? ` (${escapeHtml(item.regNo)})` : ''} · ${escapeHtml(item.phone)}</span><strong>₹${item.grandTotal.toLocaleString('en-IN')}</strong></div>`,
+                  )
+                  .join('');
+
+                const skippedHtml = skipped.length
+                  ? `<div style="margin-top:8px;padding:8px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:12px;color:#991b1b;"><strong>Skipped (no phone):</strong> ${skipped.map((s: any) => `${escapeHtml(s.name)}${s.regNo ? ` (${escapeHtml(s.regNo)})` : ''}`).join(', ')}</div>`
+                  : '';
+
+                const confirm = await Swal.fire({
+                  title: `Send WhatsApp to ${ready.length} unpaid student(s)?`,
+                  html: `<div style="text-align:left;font-size:13px;">
+                    <p style="margin:0 0 8px 0;"><strong>Ready:</strong> ${ready.length} student(s)${skipped.length > 0 ? ` &nbsp;|&nbsp; <strong>Skipped:</strong> ${skipped.length}` : ''}</p>
+                    <div style="max-height:170px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;background:#ffffff;font-size:12px;">${readyRowsHtml}</div>
+                    ${skippedHtml}
+                    <details style="margin-top:8px;font-size:12px;">
+                      <summary style="cursor:pointer;color:#475569;font-weight:600;">Sample message preview (1 of ${ready.length})</summary>
+                      <pre style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-top:6px;font-size:12px;max-height:150px;overflow:auto;">${escapeHtml(ready[0].message)}</pre>
+                    </details>
+                  </div>`,
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#16a34a',
+                  confirmButtonText: `Send Now (${ready.length})`,
+                });
+                if (!confirm.isConfirmed) return;
+
+                setBulkWhatsappSending(true);
+                const sentList: any[] = [];
+                const failedList: any[] = [];
+                try {
+                  for (const item of ready) {
+                    try {
+                      const res = await sendWhatsAppText(item.phone, item.message, {
+                        studentId: item.fee?.student?.id,
+                        studentName: item.name,
+                        regNo: item.regNo,
+                        category: 'FEE_REMINDER',
+                      });
+                      if (res.success) sentList.push(item);
+                      else failedList.push({ ...item, reason: res.errorMessage || 'WhatsApp rejected or disconnected' });
+                    } catch (err: any) {
+                      failedList.push({ ...item, reason: err?.message || 'Failed to send' });
+                    }
+                  }
+
+                  const sentHtml = sentList.length
+                    ? `<div style="margin-bottom:8px;"><div style="font-weight:700;color:#166534;margin-bottom:4px;">Sent (${sentList.length})</div><div style="max-height:130px;overflow:auto;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:8px;padding:6px 10px;font-size:12px;">${sentList.map((item: any) => `<div>${escapeHtml(item.name)}${item.regNo ? ` (${escapeHtml(item.regNo)})` : ''} · ${escapeHtml(item.phone)}</div>`).join('')}</div></div>`
+                    : '';
+
+                  const failedHtml = failedList.length
+                    ? `<div style="margin-bottom:8px;"><div style="font-weight:700;color:#991b1b;margin-bottom:4px;">Failed (${failedList.length})</div><div style="max-height:130px;overflow:auto;border:1px solid #fecaca;background:#fef2f2;border-radius:8px;padding:6px 10px;font-size:12px;">${failedList.map((item: any) => `<div>${escapeHtml(item.name)}${item.regNo ? ` (${escapeHtml(item.regNo)})` : ''} · ${escapeHtml(item.phone)} — ${escapeHtml(item.reason)}</div>`).join('')}</div></div>`
+                    : '';
+
+                  const reportSkippedHtml = skipped.length
+                    ? `<div><div style="font-weight:700;color:#92400e;margin-bottom:4px;">Skipped — No Phone (${skipped.length})</div><div style="max-height:100px;overflow:auto;border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:6px 10px;font-size:12px;">${skipped.map((item: any) => `<div>${escapeHtml(item.name)}${item.regNo ? ` (${escapeHtml(item.regNo)})` : ''}</div>`).join('')}</div></div>`
+                    : '';
+
+                  await Swal.fire({
+                    title: 'WhatsApp Delivery Report',
+                    html: `<div style="text-align:left;font-size:13px;">${sentHtml}${failedHtml}${reportSkippedHtml}</div>`,
+                    icon: failedList.length === 0 ? 'success' : sentList.length > 0 ? 'warning' : 'error',
+                    confirmButtonColor: '#2563eb',
+                    confirmButtonText: 'OK',
+                  });
+                  setSelectedFeeIds(new Set());
+                } finally {
+                  setBulkWhatsappSending(false);
+                }
+              }}
+            >
+              <Send size={14} />
+              {bulkWhatsappSending ? 'Sending...' : `Send WhatsApp (${selectedFeeIds.size})`}
+            </button>
+          </div>
+        );
+      })()}
+
       {!(isDeveloper && showTrash) && <div className="ui-table-wrap">
         <div className="ui-table-scroll">
           <table className="ui-table fees-table">
             <colgroup>
+              <col style={{ width: '38px' }} />
               <col className="fees-col-invoice" />
               <col className="fees-col-person" />
               <col className="fees-col-room" />
@@ -1830,6 +2026,33 @@ const Fees = () => {
             </colgroup>
             <thead>
               <tr>
+                <th style={{ textAlign: 'center' }}>
+                  {(() => {
+                    const unpaidOnPage = paginatedFees.filter((f: any) => f.displayStatus === 'Unpaid');
+                    return (
+                      <input
+                        type="checkbox"
+                        aria-label="Select all unpaid rows on this page"
+                        disabled={unpaidOnPage.length === 0}
+                        checked={
+                          unpaidOnPage.length > 0 &&
+                          unpaidOnPage.every((f: any) => selectedFeeIds.has(String(f.id)))
+                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSelectedFeeIds((prev) => {
+                            const next = new Set(prev);
+                            unpaidOnPage.forEach((f: any) => {
+                              if (checked) next.add(String(f.id));
+                              else next.delete(String(f.id));
+                            });
+                            return next;
+                          });
+                        }}
+                      />
+                    );
+                  })()}
+                </th>
                 <th>Invoice No</th>
                 <th>Student Name &amp; Reg. No</th>
                 <th>Room</th>
@@ -1854,14 +2077,14 @@ const Fees = () => {
             </thead>
             <tbody>
               {loading && fees.length === 0 ? (
-                <LoadingRow colSpan={15} />
+                <LoadingRow colSpan={16} />
               ) : error ? (
                 <tr>
-                  <td colSpan={15} className="ui-empty ui-empty-danger">{error}</td>
+                  <td colSpan={16} className="ui-empty ui-empty-danger">{error}</td>
                 </tr>
               ) : paginatedFees.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="ui-empty">No fee transactions found.</td>
+                  <td colSpan={16} className="ui-empty">No fee transactions found.</td>
                 </tr>
               ) : (
                 paginatedFees.map((fee: any) => {
@@ -1869,11 +2092,31 @@ const Fees = () => {
                   const studentName = fee.student?.name || 'Unknown';
                   const isWarden = isWardenStudent(fee.student);
                   const outstandingColumnValue = getOutstandingColumnValue(fee);
+                  const rowId = String(fee.id);
+                  const isChecked = selectedFeeIds.has(rowId);
                   return (
                     <tr
                       key={fee.id}
                       className={[activeFeeId === fee.id ? 'fees-row-active' : '', isWarden ? 'fees-row-warden' : ''].filter(Boolean).join(' ') || undefined}
                     >
+                      <td style={{ textAlign: 'center' }}>
+                        {fee.displayStatus === 'Unpaid' ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${studentName}`}
+                            checked={isChecked}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSelectedFeeIds((prev) => {
+                                const next = new Set(prev);
+                                if (checked) next.add(rowId);
+                                else next.delete(rowId);
+                                return next;
+                              });
+                            }}
+                          />
+                        ) : null}
+                      </td>
                       <td
                         className={!fee.isImportedAdvanceOnly && fee.displayStatus !== 'Unpaid' ? "ui-cell-link fees-invoice" : "fees-invoice"}
                         title={!fee.isImportedAdvanceOnly && fee.displayStatus !== 'Unpaid' ? (fee.invoiceNumber || (fee.invoiceFee ? formatInvoiceNumber(fee.invoiceFee) : undefined)) : undefined}
