@@ -1179,35 +1179,70 @@ const Fees = () => {
   };
 
   const handleExportMonthWiseExcel = () => {
-    const { currentMonthStr } = getBillingMonths();
-    const formatMonthHeader = (ym: string) => {
+    const { currentMonthStr, previousMonthStr } = getBillingMonths();
+
+    const monthDiff = (payableYm: string, feeYm: string) => {
+      const p = /^(\d{4})-(\d{2})$/.exec(payableYm);
+      const f = /^(\d{4})-(\d{2})$/.exec(feeYm);
+      if (!p || !f) return 0;
+      return (Number(p[1]) - Number(f[1])) * 12 + (Number(p[2]) - Number(f[2]));
+    };
+
+    const formatMonthLabel = (ym: string, isCurrent: boolean) => {
       const m = /^(\d{4})-(\d{2})$/.exec(ym);
       if (!m) return ym;
       const year = Number(m[1]);
       const date = new Date(year, Number(m[2]) - 1, 1);
-      if (ym === currentMonthStr) {
+      if (isCurrent) {
         return `Current Month Rent(${date.toLocaleString('en-US', { month: 'long' })})`;
       }
       return `${date.toLocaleString('en-US', { month: 'short' })}-${String(year).slice(-2)}`;
     };
 
+    const prevMonthOf = (ym: string) => {
+      const m = /^(\d{4})-(\d{2})$/.exec(ym);
+      if (!m) return ym;
+      const d = new Date(Number(m[1]), Number(m[2]) - 2, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+
+    // Track which months each student has an unpaid EB_BILL so an EB FINE
+    // tagged with the collection month (e.g. 2026-12 for Nov 2026 EB) stays
+    // grouped with its Nov-26 EB bill when 2026-12 has no EB bill.
+    const studentEbMonths = new Map<string, Set<string>>();
+    for (const f of fees) {
+      if (!f || f.status !== 'PENDING' || isOutstandingInvoice(f) || isImportedInvoice(f)) continue;
+      const t = String(f.transactionType || '').toUpperCase();
+      if (!t.includes('EB') && !t.includes('ELECTRIC')) continue;
+      const m = resolveFeeBillingMonth(f) || currentMonthStr;
+      const key = getStudentKey(f);
+      if (!studentEbMonths.has(key)) studentEbMonths.set(key, new Set());
+      studentEbMonths.get(key)!.add(m);
+    }
+
     const studentMap = new Map<
       string,
       {
         student: any;
+        cycle: string;
+        payableMonth: string;
         oldOutstanding: number;
-        byMonth: Map<string, { rent: number; eb: number; fine: number }>;
+        byOffset: Map<number, { rent: number; eb: number; fine: number }>;
         totalDue: number;
       }
     >();
 
     const ensureEntry = (key: string, studentObj: any) => {
       if (!studentMap.has(key)) {
+        const cycle = String(studentObj?.college?.billingCycle || 'PREPAID').toUpperCase();
+        const payableMonth = cycle === 'POSTPAID' ? previousMonthStr : currentMonthStr;
         const oldOutstanding = roundMoney(Math.max(0, outstandingTotals.get(key)?.remaining || 0));
         studentMap.set(key, {
           student: studentObj,
+          cycle,
+          payableMonth,
           oldOutstanding,
-          byMonth: new Map(),
+          byOffset: new Map(),
           totalDue: oldOutstanding,
         });
       } else if (studentObj && !studentMap.get(key)!.student) {
@@ -1233,13 +1268,24 @@ const Fees = () => {
             ? 'fine'
             : null;
       if (!bucketKey) continue;
-      const month = resolveFeeBillingMonth(f) || currentMonthStr;
+
+      const entry = ensureEntry(key, f.student);
+      let month = resolveFeeBillingMonth(f) || entry.payableMonth;
+      if (bucketKey === 'fine' && /\beb\b/i.test(String(f.description || ''))) {
+        const ebMonths = studentEbMonths.get(key);
+        const prevM = prevMonthOf(month);
+        if (ebMonths && !ebMonths.has(month) && ebMonths.has(prevM)) {
+          month = prevM;
+        }
+      }
       if (month > currentMonthStr) continue;
       const amt = roundMoney(Number(f.amount) || 0);
       if (amt <= 0.005) continue;
-      const entry = ensureEntry(key, f.student);
-      if (!entry.byMonth.has(month)) entry.byMonth.set(month, { rent: 0, eb: 0, fine: 0 });
-      const b = entry.byMonth.get(month)!;
+
+      // Map months <= payableMonth to offset 0 (Current Month), 1 (Previous Month 1), etc.
+      const offset = Math.max(0, monthDiff(entry.payableMonth, month));
+      if (!entry.byOffset.has(offset)) entry.byOffset.set(offset, { rent: 0, eb: 0, fine: 0 });
+      const b = entry.byOffset.get(offset)!;
       b[bucketKey] = roundMoney(b[bucketKey] + amt);
       entry.totalDue = roundMoney(entry.totalDue + amt);
     }
@@ -1287,17 +1333,26 @@ const Fees = () => {
       })
       .sort((a, b) => String(a.student?.name || '').localeCompare(String(b.student?.name || '')));
 
-    const activeMonths = new Set<string>([currentMonthStr]);
+    const activeOffsets = new Set<number>([0]);
     rows.forEach((e) => {
-      e.byMonth.forEach((b, m) => {
-        if (b.rent + b.eb + b.fine > 0.005) activeMonths.add(m);
+      e.byOffset.forEach((b, offset) => {
+        if (b.rent + b.eb + b.fine > 0.005) activeOffsets.add(offset);
       });
     });
-    const monthCols = Array.from(activeMonths).sort((a, b) => {
-      if (a === currentMonthStr) return -1;
-      if (b === currentMonthStr) return 1;
-      return b.localeCompare(a);
-    });
+    const offsetCols = Array.from(activeOffsets).sort((a, b) => a - b);
+
+    const uniqueCycles = new Set(rows.map((r) => r.cycle));
+    const singleCyclePayable =
+      uniqueCycles.size === 1 && rows.length > 0 ? rows[0].payableMonth : null;
+
+    const getOffsetHeader = (offset: number) => {
+      if (singleCyclePayable) {
+        let ym = singleCyclePayable;
+        for (let i = 0; i < offset; i++) ym = prevMonthOf(ym);
+        return formatMonthLabel(ym, offset === 0);
+      }
+      return offset === 0 ? 'Current Month' : `Previous Month ${offset}`;
+    };
 
     const h1: (string | number)[] = ['Student Name', 'Phone No', 'Room No', 'Old Standing'];
     const h2: (string | number)[] = ['', '', '', ''];
@@ -1308,8 +1363,8 @@ const Fees = () => {
       { s: { r: 0, c: 3 }, e: { r: 1, c: 3 } },
     ];
     let cIdx = 4;
-    for (const m of monthCols) {
-      h1.push(formatMonthHeader(m), '', '');
+    for (const offset of offsetCols) {
+      h1.push(getOffsetHeader(offset), '', '');
       h2.push('Rent', 'EB', 'Fine');
       merges.push({ s: { r: 0, c: cIdx }, e: { r: 0, c: cIdx + 2 } });
       cIdx += 3;
@@ -1328,8 +1383,8 @@ const Fees = () => {
         room,
         entry.oldOutstanding,
       ];
-      for (const m of monthCols) {
-        const b = entry.byMonth.get(m) || { rent: 0, eb: 0, fine: 0 };
+      for (const offset of offsetCols) {
+        const b = entry.byOffset.get(offset) || { rent: 0, eb: 0, fine: 0 };
         row.push(b.rent, b.eb, b.fine);
       }
       row.push(entry.totalDue);
@@ -1343,7 +1398,7 @@ const Fees = () => {
       { wch: 15 }, // Phone No
       { wch: 10 }, // Room No
       { wch: 14 }, // Old Standing
-      ...monthCols.flatMap(() => [{ wch: 10 }, { wch: 10 }, { wch: 10 }]),
+      ...offsetCols.flatMap(() => [{ wch: 10 }, { wch: 10 }, { wch: 10 }]),
       { wch: 12 }, // Total Due
     ];
     const wb = XLSX.utils.book_new();
