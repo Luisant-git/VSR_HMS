@@ -178,9 +178,18 @@ const Fees = () => {
   };
 
   const moveFeeToTrash = async (fee: any) => {
+    const rows = fee.feesList || [fee];
     const ids = Array.from(
       new Set<string>(
-        (fee.feesList || [fee])
+        rows
+          .map((row: any) => String(row?.id || ''))
+          .filter(Boolean),
+      ),
+    );
+    const fineIds = Array.from(
+      new Set<string>(
+        rows
+          .filter((row: any) => String(row?.transactionType || '').toUpperCase() === 'FINE')
           .map((row: any) => String(row?.id || ''))
           .filter(Boolean),
       ),
@@ -191,21 +200,41 @@ const Fees = () => {
     }
 
     const studentName = fee.student?.name || 'this student';
-    const confirmation = await Swal.fire({
-      title: 'Move fee record to Trash?',
-      text: `${ids.length} fee transaction(s) for ${studentName} will be hidden from the Fees page. A developer can restore them. This does not refund or reverse any payment.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: 'Yes, move to Trash',
-      cancelButtonText: 'No, cancel',
-    });
-    if (!confirmation.isConfirmed) return;
+    const hasMixedFineAndOther = fineIds.length > 0 && fineIds.length < ids.length;
+    const otherCount = ids.length - fineIds.length;
+
+    const confirmation = hasMixedFineAndOther
+      ? await Swal.fire({
+          title: 'Delete Fine Only or All Records?',
+          text: `${studentName} has ${fineIds.length} Fine transaction(s) and ${otherCount} other fee/outstanding transaction(s). Choose "Delete Fine Only" to keep Rent/EB/Outstanding intact.`,
+          icon: 'warning',
+          showDenyButton: true,
+          showCancelButton: true,
+          confirmButtonColor: '#f59e0b',
+          denyButtonColor: '#ef4444',
+          cancelButtonColor: '#64748b',
+          confirmButtonText: `Delete Fine Only (${fineIds.length})`,
+          denyButtonText: `Delete All (${ids.length})`,
+          cancelButtonText: 'Cancel',
+        })
+      : await Swal.fire({
+          title: 'Move fee record to Trash?',
+          text: `${ids.length} fee transaction(s) for ${studentName} will be hidden from the Fees page. A developer can restore them. This does not refund or reverse any payment.`,
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonColor: '#ef4444',
+          cancelButtonColor: '#64748b',
+          confirmButtonText: 'Yes, move to Trash',
+          cancelButtonText: 'No, cancel',
+        });
+
+    if (!confirmation.isConfirmed && !confirmation.isDenied) return;
+
+    const targetIds = hasMixedFineAndOther && confirmation.isConfirmed ? fineIds : ids;
 
     try {
-      await FeesAPI.moveToTrash(ids);
-      toast.success(`${ids.length} fee transaction(s) moved to Trash`);
+      await FeesAPI.moveToTrash(targetIds);
+      toast.success(`${targetIds.length} fee transaction(s) moved to Trash`);
       await fetchFees();
       if (showTrash) await fetchTrash();
     } catch (error: any) {
