@@ -1235,7 +1235,7 @@ const Fees = () => {
       const year = Number(m[1]);
       const date = new Date(year, Number(m[2]) - 1, 1);
       if (isCurrent) {
-        return `Current Month Rent(${date.toLocaleString('en-US', { month: 'long' })})`;
+        return `Current Month Rent(${date.toLocaleString('en-US', { month: 'long' })} ${year})`;
       }
       return `${date.toLocaleString('en-US', { month: 'short' })}-${String(year).slice(-2)}`;
     };
