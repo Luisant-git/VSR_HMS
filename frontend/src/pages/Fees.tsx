@@ -1049,14 +1049,32 @@ const Fees = () => {
     const studentFees = fees.filter((f) => getStudentKey(f) === studentKey);
     const summary = buildOutstandingSummary(studentFees);
     const billingCycle = fee.student?.college?.billingCycle;
+    const { currentMonthStr } = getBillingMonths();
     const currentPendingItems = studentFees.filter((item) =>
       isCurrentCycleFee(item, billingCycle),
     );
+    const currentIds = new Set(currentPendingItems.map((item) => item.id));
+    const previousMonthItems = studentFees.filter((item) => {
+      if (!item || item.status !== 'PENDING' || currentIds.has(item.id)) return false;
+      const t = String(item.transactionType || '').toUpperCase();
+      if (!t.includes('RENT') && !t.includes('EB') && !t.includes('ELECTRIC') && !t.includes('FINE')) {
+        return false;
+      }
+      if (t === 'ADVANCE_RENT' || isMessFee(item) || isOutstandingInvoice(item) || isImportedInvoice(item) || isPreviousSettledFee(item)) {
+        return false;
+      }
+      if ((Number(item.amount) || 0) <= 0.005) return false;
+      const bm = resolveFeeBillingMonth(item);
+      return Boolean(bm && bm <= currentMonthStr);
+    });
     const currentPendingAmount = roundMoney(
       currentPendingItems.reduce((sum: number, item: any) => sum + (Number(item.amount) || 0), 0),
     );
+    const previousMonthAmount = roundMoney(
+      previousMonthItems.reduce((sum: number, item: any) => sum + (Number(item.amount) || 0), 0),
+    );
     const outstandingRemaining = summary.remaining;
-    const pendingFeesAmount = roundMoney(currentPendingAmount + outstandingRemaining);
+    const pendingFeesAmount = roundMoney(currentPendingAmount + previousMonthAmount + outstandingRemaining);
     const regNo = fee.student?.manualRegsiName || fee.student?.regNo || 'N/A';
 
     setOutstandingModalData({
@@ -1066,6 +1084,8 @@ const Fees = () => {
       roomNo: fee.student?.roomNo || 'N/A',
       currentPendingItems,
       currentPendingAmount,
+      previousMonthItems,
+      previousMonthAmount,
       outstandingRemaining,
       pendingFeesAmount,
     });
@@ -1804,9 +1824,9 @@ const Fees = () => {
             <FileText size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Total Outstanding To Be Collected</div>
+            <div className="ui-stat-label">Total Old Outstanding To Be Collected</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingOriginal)}</div>
-            <div className="ui-stat-sub">Original historical outstanding fees</div>
+            <div className="ui-stat-sub">Original historical old outstanding</div>
           </div>
         </div>
         <div className="ui-card ui-stat">
@@ -1814,9 +1834,9 @@ const Fees = () => {
             <IndianRupee size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Outstanding Collected</div>
+            <div className="ui-stat-label">Old Outstanding Collected</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingPaid)}</div>
-            <div className="ui-stat-sub">Outstanding receipts collected</div>
+            <div className="ui-stat-sub">Old outstanding receipts collected</div>
           </div>
         </div>
         <div className="ui-card ui-stat">
@@ -1824,9 +1844,9 @@ const Fees = () => {
             <IndianRupee size={24} />
           </div>
           <div>
-            <div className="ui-stat-label">Pending Outstanding</div>
+            <div className="ui-stat-label">Pending Old Outstanding</div>
             <div className="ui-stat-value">{formatMoney(reconciliation.outstandingRemaining)}</div>
-            <div className="ui-stat-sub">Outstanding balance after receipts</div>
+            <div className="ui-stat-sub">Old outstanding balance after receipts</div>
           </div>
         </div>
         <div
@@ -3102,6 +3122,17 @@ const Fees = () => {
                     ₹{Number(outstandingModalData.currentPendingAmount || 0).toLocaleString('en-IN')}
                   </div>
                 </div>
+                {outstandingModalData.previousMonthAmount > 0.005 && (
+                  <div className="hostellers-out-stat">
+                    <div className="hostellers-out-stat-label">Previous Month Unpaid</div>
+                    <div
+                      className="hostellers-out-stat-val"
+                      style={{ color: '#ea580c' }}
+                    >
+                      ₹{Number(outstandingModalData.previousMonthAmount || 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                )}
                 <div className="hostellers-out-stat">
                   <div className="hostellers-out-stat-label">Old Outstanding</div>
                   <div
@@ -3151,6 +3182,24 @@ const Fees = () => {
                           <span className="ui-badge ui-badge-blue">{monthLabel}</span>
                         </div>
                         <div className="hostellers-out-item-amt">
+                          ₹{Number(item.amount || 0).toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {outstandingModalData.previousMonthItems?.map((item: any) => {
+                    const m = resolveFeeBillingMonth(item);
+                    const monthLabel = m ? formatBillingMonthShort(m) : 'Previous';
+                    return (
+                      <div key={item.id} className="hostellers-out-item">
+                        <div className="hostellers-out-item-left" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span className="hostellers-out-item-title" style={{ marginBottom: 0 }}>
+                            {getSimpleFeeName(item)}
+                          </span>
+                          <span className="ui-badge ui-badge-red">{monthLabel} · Unpaid</span>
+                        </div>
+                        <div className="hostellers-out-item-amt" style={{ color: '#ea580c' }}>
                           ₹{Number(item.amount || 0).toLocaleString('en-IN')}
                         </div>
                       </div>
