@@ -189,7 +189,13 @@ const Layout = () => {
     try {
       const token = localStorage.getItem('access_token');
       if (token) {
-        const payload = JSON.parse(atob(token.split('.')[1]));
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('token');
+          navigate('/login', { replace: true });
+          return;
+        }
         setUser(payload);
         if (payload.role) {
           MenuPermissionAPI.getByRole(payload.role).then(res => {
@@ -400,6 +406,7 @@ const Layout = () => {
                         className="profile-logout"
                         onClick={() => {
                           localStorage.removeItem('access_token');
+                          localStorage.removeItem('token');
                           navigate('/login');
                         }}
                       >

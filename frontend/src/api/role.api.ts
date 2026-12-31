@@ -20,6 +20,13 @@ const getHeaders = () => {
 };
 
 const parseError = async (response: Response, fallback: string) => {
+  if (response.status === 401) {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('token');
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
+  }
   const errorData = await response.json().catch(() => null);
   return errorData?.message || fallback;
 };

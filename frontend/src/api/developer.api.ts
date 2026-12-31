@@ -18,6 +18,13 @@ export const DeveloperAPI = {
       headers: token ? { Authorization: ['Bearer', token].join(' ') } : {},
     });
     if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('token');
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
       const error = await response.json().catch(() => null);
       throw new Error(error?.message || 'Failed to load Razorpay payment logs');
     }

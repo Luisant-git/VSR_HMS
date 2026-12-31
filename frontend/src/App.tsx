@@ -58,26 +58,49 @@ const ComingSoon = ({ title }: { title: string }) => (
   </div>
 );
 
+const parseJwtPayload = (token: string | null) => {
+  if (!token) return null;
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+};
+
+const isTokenValid = (token: string | null) => {
+  const payload = parseJwtPayload(token);
+  if (!payload) return false;
+  if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+    return false;
+  }
+  return true;
+};
+
+const clearAuthTokens = () => {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('token');
+};
+
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const token = localStorage.getItem('access_token');
-  if (!token) {
+  if (!isTokenValid(token)) {
+    clearAuthTokens();
     return <Navigate to="/login" replace />;
   }
   return <>{children}</>;
 };
 
-const isDeveloperToken = (token: string) => {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return payload.role === 'DEVELOPER';
-  } catch {
-    return false;
-  }
+const isDeveloperToken = (token: string | null) => {
+  const payload = parseJwtPayload(token);
+  return payload?.role === 'DEVELOPER';
 };
 
 const DeveloperRoute = ({ children }: { children: React.ReactNode }) => {
   const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-  if (!token) return <Navigate to="/login" replace />;
+  if (!isTokenValid(token)) {
+    clearAuthTokens();
+    return <Navigate to="/login" replace />;
+  }
   if (!isDeveloperToken(token)) return <Navigate to="/" replace />;
   return <>{children}</>;
 };

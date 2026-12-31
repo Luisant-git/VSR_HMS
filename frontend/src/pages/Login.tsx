@@ -40,6 +40,7 @@ const Login = () => {
     try {
       const response = await UserAPI.login({ email, password });
       if (response.access_token) {
+        localStorage.removeItem('token');
         localStorage.setItem('access_token', response.access_token);
       }
       toast.success('Login successful!');
