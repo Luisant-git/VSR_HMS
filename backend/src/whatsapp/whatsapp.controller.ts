@@ -120,6 +120,7 @@ export class WhatsappController {
     @Query('search') search?: string,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     return this.whatsappService.getLogs({
@@ -127,6 +128,7 @@ export class WhatsappController {
       search,
       fromDate,
       toDate,
+      page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
   }

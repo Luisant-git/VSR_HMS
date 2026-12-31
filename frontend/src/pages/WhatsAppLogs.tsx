@@ -1,9 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageSquare, RefreshCw, Search, X, CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { PageHeader } from '../components/PageHeader';
 import { LoadingRow } from '../components/LoadingSpinner';
 import { getWhatsAppLogs, type WhatsAppLogRecord } from '../api/whatsapp.api';
+
+const formatLocalPhone = (phone?: string | null) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  return phone || '—';
+};
 
 export default function WhatsAppLogs() {
   const [logs, setLogs] = useState<WhatsAppLogRecord[]>([]);
@@ -12,9 +18,14 @@ export default function WhatsAppLogs() {
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [counts, setCounts] = useState({ total: 0, sent: 0, failed: 0 });
   const [selectedMessage, setSelectedMessage] = useState<WhatsAppLogRecord | null>(null);
 
-  const fetchLogs = async () => {
+  const fetchLogs = async (targetPage = page) => {
     setLoading(true);
     try {
       const data = await getWhatsAppLogs({
@@ -22,9 +33,17 @@ export default function WhatsAppLogs() {
         search: search.trim() || undefined,
         fromDate: fromDate || undefined,
         toDate: toDate || undefined,
-        limit: 500,
+        page: targetPage,
+        limit,
       });
-      setLogs(Array.isArray(data) ? data : []);
+      setLogs(Array.isArray(data?.items) ? data.items : []);
+      setTotal(Number(data?.total) || 0);
+      setTotalPages(Math.max(1, Number(data?.totalPages) || 1));
+      setCounts({
+        total: Number(data?.counts?.total) || 0,
+        sent: Number(data?.counts?.sent) || 0,
+        failed: Number(data?.counts?.failed) || 0,
+      });
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load WhatsApp logs');
     } finally {
@@ -33,18 +52,8 @@ export default function WhatsAppLogs() {
   };
 
   useEffect(() => {
-    void fetchLogs();
-  }, [statusFilter, fromDate, toDate]);
-
-  const counts = useMemo(() => {
-    let sent = 0;
-    let failed = 0;
-    for (const row of logs) {
-      if (row.status === 'SENT') sent += 1;
-      else if (row.status === 'FAILED') failed += 1;
-    }
-    return { total: logs.length, sent, failed };
-  }, [logs]);
+    void fetchLogs(page);
+  }, [statusFilter, fromDate, toDate, page, limit]);
 
   const hasFilters = statusFilter !== 'ALL' || search.trim() !== '' || fromDate !== '' || toDate !== '';
 
@@ -73,7 +82,7 @@ export default function WhatsAppLogs() {
             cursor: 'pointer',
             borderColor: statusFilter === 'ALL' ? '#3b82f6' : undefined,
           }}
-          onClick={() => setStatusFilter('ALL')}
+          onClick={() => { setStatusFilter('ALL'); setPage(1); }}
           title="Show all WhatsApp messages"
         >
           <div className="ui-stat-icon is-info">
@@ -92,7 +101,7 @@ export default function WhatsAppLogs() {
             cursor: 'pointer',
             borderColor: statusFilter === 'SENT' ? '#16a34a' : undefined,
           }}
-          onClick={() => setStatusFilter((prev) => (prev === 'SENT' ? 'ALL' : 'SENT'))}
+          onClick={() => { setStatusFilter((prev) => (prev === 'SENT' ? 'ALL' : 'SENT')); setPage(1); }}
           title="Click to filter Sent messages"
         >
           <div className="ui-stat-icon ui-stat-icon--green">
@@ -111,7 +120,7 @@ export default function WhatsAppLogs() {
             cursor: 'pointer',
             borderColor: statusFilter === 'FAILED' ? '#dc2626' : undefined,
           }}
-          onClick={() => setStatusFilter((prev) => (prev === 'FAILED' ? 'ALL' : 'FAILED'))}
+          onClick={() => { setStatusFilter((prev) => (prev === 'FAILED' ? 'ALL' : 'FAILED')); setPage(1); }}
           title="Click to filter Failed messages"
         >
           <div className="ui-stat-icon ui-stat-icon--red">
@@ -133,7 +142,10 @@ export default function WhatsAppLogs() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void fetchLogs();
+              if (e.key === 'Enter') {
+                setPage(1);
+                void fetchLogs(1);
+              }
             }}
             placeholder="Search name, reg no, phone..."
             className="ui-input"
@@ -143,7 +155,7 @@ export default function WhatsAppLogs() {
         <select
           className="ui-input ui-input--inline"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'SENT' | 'FAILED')}
+          onChange={(e) => { setStatusFilter(e.target.value as 'ALL' | 'SENT' | 'FAILED'); setPage(1); }}
         >
           <option value="ALL">All Status</option>
           <option value="SENT">Sent</option>
@@ -155,7 +167,7 @@ export default function WhatsAppLogs() {
           <input
             type="date"
             value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
+            onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
             className="ui-input ui-input--inline"
           />
         </div>
@@ -165,12 +177,31 @@ export default function WhatsAppLogs() {
           <input
             type="date"
             value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
+            onChange={(e) => { setToDate(e.target.value); setPage(1); }}
             className="ui-input ui-input--inline"
           />
         </div>
 
-        <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => void fetchLogs()}>
+        <select
+          className="ui-input ui-input--inline"
+          value={limit}
+          onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
+          title="Rows per page"
+        >
+          <option value={10}>10 / page</option>
+          <option value={20}>20 / page</option>
+          <option value={50}>50 / page</option>
+          <option value={100}>100 / page</option>
+        </select>
+
+        <button
+          type="button"
+          className="ui-btn ui-btn-primary ui-btn-sm"
+          onClick={() => {
+            setPage(1);
+            void fetchLogs(1);
+          }}
+        >
           Search
         </button>
 
@@ -183,6 +214,7 @@ export default function WhatsAppLogs() {
               setSearch('');
               setFromDate('');
               setToDate('');
+              setPage(1);
             }}
           >
             <X size={14} /> Clear
@@ -221,13 +253,14 @@ export default function WhatsAppLogs() {
                         year: 'numeric',
                         hour: '2-digit',
                         minute: '2-digit',
+                        hour12: true,
                       })}
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{row.studentName || '—'}</div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>{row.regNo || '—'}</div>
                     </td>
-                    <td>{row.phone}</td>
+                    <td>{formatLocalPhone(row.phone)}</td>
                     <td>
                       <span className="ui-badge ui-badge-blue">
                         {String(row.category || 'FEE_REMINDER').replace(/_/g, ' ')}
@@ -268,6 +301,35 @@ export default function WhatsAppLogs() {
             </tbody>
           </table>
         </div>
+
+        {total > 0 && (
+          <div className="ui-pagination">
+            <div className="ui-pagination-info">
+              Showing {(page - 1) * limit + 1} to {Math.min(page * limit, total)} of {total} entries
+            </div>
+            <div className="ui-pagination-pages">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1 || loading}
+                className="ui-page-btn"
+              >
+                Previous
+              </button>
+              <button type="button" className="ui-page-btn active">
+                {page} / {totalPages}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+                className="ui-page-btn"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {selectedMessage && (
@@ -301,7 +363,7 @@ export default function WhatsAppLogs() {
                   {selectedMessage.studentName || 'Student'} {selectedMessage.regNo ? `(${selectedMessage.regNo})` : ''}
                 </h3>
                 <div style={{ fontSize: '12px', color: '#64748b' }}>
-                  {selectedMessage.phone} · {selectedMessage.status}
+                  {formatLocalPhone(selectedMessage.phone)} · {selectedMessage.status}
                 </div>
               </div>
               <button

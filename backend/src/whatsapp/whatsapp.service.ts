@@ -451,16 +451,13 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     search?: string;
     fromDate?: string;
     toDate?: string;
+    page?: number;
     limit?: number;
   }) {
-    const where: any = {};
-    const status = String(filters?.status || '').trim().toUpperCase();
-    if (status === 'SENT' || status === 'FAILED') {
-      where.status = status;
-    }
+    const baseWhere: any = {};
     const search = String(filters?.search || '').trim();
     if (search) {
-      where.OR = [
+      baseWhere.OR = [
         { studentName: { contains: search, mode: 'insensitive' } },
         { regNo: { contains: search, mode: 'insensitive' } },
         { phone: { contains: search, mode: 'insensitive' } },
@@ -468,19 +465,48 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       ];
     }
     if (filters?.fromDate || filters?.toDate) {
-      where.createdAt = {};
+      baseWhere.createdAt = {};
       if (filters.fromDate) {
-        where.createdAt.gte = new Date(`${filters.fromDate}T00:00:00`);
+        baseWhere.createdAt.gte = new Date(`${filters.fromDate}T00:00:00`);
       }
       if (filters.toDate) {
-        where.createdAt.lte = new Date(`${filters.toDate}T23:59:59.999`);
+        baseWhere.createdAt.lte = new Date(`${filters.toDate}T23:59:59.999`);
       }
     }
 
-    return (this.prisma as any).whatsAppLog.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Math.max(Number(filters?.limit) || 200, 1), 1000),
-    });
+    const where: any = { ...baseWhere };
+    const status = String(filters?.status || '').trim().toUpperCase();
+    if (status === 'SENT' || status === 'FAILED') {
+      where.status = status;
+    }
+
+    const limit = Math.min(Math.max(Number(filters?.limit) || 20, 1), 100);
+    const page = Math.max(Number(filters?.page) || 1, 1);
+
+    const [items, total, totalAll, sentCount, failedCount] = await Promise.all([
+      (this.prisma as any).whatsAppLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      (this.prisma as any).whatsAppLog.count({ where }),
+      (this.prisma as any).whatsAppLog.count({ where: baseWhere }),
+      (this.prisma as any).whatsAppLog.count({ where: { ...baseWhere, status: 'SENT' } }),
+      (this.prisma as any).whatsAppLog.count({ where: { ...baseWhere, status: 'FAILED' } }),
+    ]);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      counts: {
+        total: totalAll,
+        sent: sentCount,
+        failed: failedCount,
+      },
+    };
   }
 }

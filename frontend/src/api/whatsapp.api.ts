@@ -150,18 +150,33 @@ export const sendWhatsAppText = async (
   return await res.json();
 };
 
+export interface WhatsAppLogsResponse {
+  items: WhatsAppLogRecord[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  counts: {
+    total: number;
+    sent: number;
+    failed: number;
+  };
+}
+
 export const getWhatsAppLogs = async (params?: {
   status?: string;
   search?: string;
   fromDate?: string;
   toDate?: string;
+  page?: number;
   limit?: number;
-}): Promise<WhatsAppLogRecord[]> => {
+}): Promise<WhatsAppLogsResponse> => {
   const qs = new URLSearchParams();
   if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
   if (params?.search) qs.set('search', params.search);
   if (params?.fromDate) qs.set('fromDate', params.fromDate);
   if (params?.toDate) qs.set('toDate', params.toDate);
+  if (params?.page) qs.set('page', String(params.page));
   if (params?.limit) qs.set('limit', String(params.limit));
 
   const query = qs.toString();
