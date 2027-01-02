@@ -1138,20 +1138,22 @@ const Fees = () => {
     const studentKey = getStudentKey(fee);
     const { currentMonthStr } = getBillingMonths();
     const existingIds = new Set(base.map((row: any) => row?.id).filter(Boolean));
-    const extraOverdueRent = fees.filter((row: any) => {
+    const extraOverdue = fees.filter((row: any) => {
       if (!row || row.status !== 'PENDING') return false;
       if (existingIds.has(row.id)) return false;
       if (getStudentKey(row) !== studentKey) return false;
       const t = String(row.transactionType || '').toUpperCase();
-      if (!t.includes('RENT') || t === 'ADVANCE_RENT') return false;
-      if (isMessFee(row) || isOutstandingInvoice(row) || isImportedInvoice(row) || isPreviousSettledFee(row)) {
+      if (!t.includes('RENT') && !t.includes('EB') && !t.includes('ELECTRIC') && !t.includes('FINE')) {
+        return false;
+      }
+      if (t === 'ADVANCE_RENT' || isMessFee(row) || isOutstandingInvoice(row) || isImportedInvoice(row) || isPreviousSettledFee(row)) {
         return false;
       }
       if ((Number(row.amount) || 0) <= 0.005) return false;
       const bm = resolveFeeBillingMonth(row);
       return Boolean(bm && bm <= currentMonthStr);
     });
-    return extraOverdueRent.length > 0 ? [...base, ...extraOverdueRent] : base;
+    return extraOverdue.length > 0 ? [...base, ...extraOverdue] : base;
   };
 
   const getExportFeeType = (fee: any) => {
