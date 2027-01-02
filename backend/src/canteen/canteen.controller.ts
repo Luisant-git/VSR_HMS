@@ -114,6 +114,7 @@ export class CanteenController {
     unitId?: string;
     price?: number;
     costPrice?: number;
+    availableStock?: number;
     status?: string;
   }) {
     return this.canteenService.createProduct(body);
@@ -128,6 +129,7 @@ export class CanteenController {
     unitId?: string;
     price?: number;
     costPrice?: number;
+    availableStock?: number;
     status?: string;
   }) {
     return this.canteenService.updateProduct(id, body);

@@ -246,6 +246,7 @@ export class CanteenService {
     unitId?: string;
     price?: number;
     costPrice?: number;
+    availableStock?: number;
     status?: string;
   }) {
     if (!data.name || data.name.trim() === '') {
@@ -279,10 +280,7 @@ export class CanteenService {
         unitId: data.unitId || null,
         price: data.price !== undefined ? Number(data.price) : 0.0,
         costPrice: data.costPrice !== undefined ? Number(data.costPrice) : 0.0,
-        // Stock is NEVER set directly here. A new product starts at 0 and stock
-        // only moves through Purchase Entry or Kitchen Consumption — both of
-        // which write to the stock ledger.
-        availableStock: 0.0,
+        availableStock: data.availableStock !== undefined ? Math.max(0, Number(data.availableStock) || 0) : 0.0,
         status: data.status || 'Active'
       },
       include: {
@@ -299,6 +297,7 @@ export class CanteenService {
     unitId?: string;
     price?: number;
     costPrice?: number;
+    availableStock?: number;
     status?: string;
   }) {
     const existing = await this.prisma.canteenProduct.findUnique({ where: { id } });
@@ -310,9 +309,6 @@ export class CanteenService {
       if (clash) throw new BadRequestException(`Product code "${code}" is already in use.`);
     }
 
-    // NOTE: `availableStock` is intentionally NOT accepted here. Stock can only
-    // be changed through Purchase Entry or Kitchen Consumption, so the API can
-    // no longer silently overwrite it.
     return this.prisma.canteenProduct.update({
       where: { id },
       data: {
@@ -322,6 +318,7 @@ export class CanteenService {
         unitId: data.unitId !== undefined ? (data.unitId || null) : undefined,
         price: data.price !== undefined ? Number(data.price) : undefined,
         costPrice: data.costPrice !== undefined ? Number(data.costPrice) : undefined,
+        availableStock: data.availableStock !== undefined ? Math.max(0, Number(data.availableStock) || 0) : undefined,
         status: data.status !== undefined ? data.status : undefined,
       },
       include: {
