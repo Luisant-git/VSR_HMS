@@ -189,4 +189,40 @@ describe('production fine scenarios', () => {
     expect(fines.mess).toBeUndefined();
     expect(fines.eb).toBeUndefined();
   });
+
+  it('5c. Sowndarya.S: new PENDING Jan 2027 rent does not wipe out unpaid fine from late-paid Dec 2026 rent', async () => {
+    const rows = [
+      fee({
+        id: 'dec-rent',
+        transactionType: 'RENT',
+        billingMonth: '2026-12',
+        status: 'COMPLETED',
+        amount: 11500,
+        paidDate: new Date(2026, 11, 7), // 2 days after 05 Dec => ₹100 fine
+        description: 'Room Rent for December 2026',
+      }),
+      fee({
+        id: 'jan-rent',
+        transactionType: 'RENT',
+        billingMonth: '2027-01',
+        status: 'PENDING',
+        amount: 11500,
+        description: 'Room Rent for January 2027',
+      }),
+      fee({
+        id: 'dec-fine',
+        transactionType: 'FINE',
+        billingMonth: '2026-12',
+        status: 'PENDING',
+        amount: 100,
+        description: 'Late fine accumulation - Rent (Dec 2026) for 2 days overdue (₹50/day)',
+      }),
+    ];
+    const { service } = createService(new Date(2027, 0, 2, 12), rows);
+
+    const fines = byKey(await preview(service, '2027-01-02'));
+    expect(fines.rent).toBeDefined();
+    expect(fines.rent.amount).toBe(20); // 2 days @ ₹10/day in test fineMaster
+    expect(fines.rent.daysOverdue).toBe(2);
+  });
 });

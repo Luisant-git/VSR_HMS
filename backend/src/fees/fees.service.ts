@@ -1052,12 +1052,6 @@ export class FeesService {
     }> = [];
 
     for (const config of configs) {
-      const pendingParents = pending.filter(
-        (item) =>
-          config.types.includes(
-            String(item.transactionType || '').toUpperCase(),
-          ) && isEligibleFineParent(item),
-      );
       const typedFine = pendingLateFines.find(
         (item) => fineKeyFromDescription(item.description) === config.key,
       );
@@ -1094,14 +1088,13 @@ export class FeesService {
         }
         return isEligibleFineParent(item);
       });
-      const basisFees = pendingParents.length > 0 ? pendingParents : feesOfType;
       const basis = {
         collegeDueDate: student.college?.dueDate,
         billingCycle: student.college?.billingCycle,
       };
-      const asOfPeriods = getFinePeriods(withFineThrough(basisFees), basis, asOfDate)
+      const asOfPeriods = getFinePeriods(withFineThrough(feesOfType), basis, asOfDate)
         .filter((period) => !isFinePeriodWaived(waivedFinePeriods, config.key, period.billingMonth));
-      const currentPeriods = getFinePeriods(withFineThrough(basisFees), basis, today)
+      const currentPeriods = getFinePeriods(withFineThrough(feesOfType), basis, today)
         .filter((period) => !isFinePeriodWaived(waivedFinePeriods, config.key, period.billingMonth));
       if (asOfPeriods.length === 0 && currentPeriods.length === 0) continue;
 

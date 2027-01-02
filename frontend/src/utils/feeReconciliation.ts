@@ -118,16 +118,16 @@ export const isFeePayableNow = (
   const feeMonth = resolveFeeBillingMonth(fee);
 
   if (billingCycleOf(fee) === 'POSTPAID') {
-    // Postpaid colleges bill the previous month. Current month labels are
-    // accepted for legacy rows, exactly like the existing Fees table.
+    // Postpaid colleges bill the previous month, plus any overdue unpaid bills
+    // already in fresh-cycle scope (e.g. Oct 2026 EB).
     if (category === 'fine') return isPostpaidPayableFee(fee, previousMonthStr);
-    return !feeMonth || feeMonth === previousMonthStr || feeMonth === currentMonthStr;
+    return !feeMonth || feeMonth <= currentMonthStr;
   }
 
-  // Prepaid: current rent / advance, previous-or-current EB and fine.
+  // Prepaid: overdue + current rent / advance / EB / fine (future months stay Not Due).
   if (!feeMonth) return true;
-  if (category === 'rent' || category === 'advance') return feeMonth === currentMonthStr;
-  return feeMonth === previousMonthStr || feeMonth === currentMonthStr;
+  if (category === 'rent' || category === 'advance') return feeMonth <= currentMonthStr;
+  return feeMonth <= currentMonthStr;
 };
 
 /**
