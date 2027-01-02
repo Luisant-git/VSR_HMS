@@ -1386,13 +1386,29 @@ const Fees = () => {
     const singleCyclePayable =
       uniqueCycles.size === 1 && rows.length > 0 ? rows[0].payableMonth : null;
 
+    const formatShortMY = (ym: string) => {
+      const m = /^(\d{4})-(\d{2})$/.exec(ym);
+      if (!m) return ym;
+      const year = Number(m[1]);
+      const date = new Date(year, Number(m[2]) - 1, 1);
+      return `${date.toLocaleString('en-US', { month: 'short' })}-${String(year).slice(-2)}`;
+    };
+
+    const shiftBackMonths = (ym: string, count: number) => {
+      let cur = ym;
+      for (let i = 0; i < count; i++) cur = prevMonthOf(cur);
+      return cur;
+    };
+
     const getOffsetHeader = (offset: number) => {
       if (singleCyclePayable) {
-        let ym = singleCyclePayable;
-        for (let i = 0; i < offset; i++) ym = prevMonthOf(ym);
-        return formatMonthLabel(ym, offset === 0);
+        return formatMonthLabel(shiftBackMonths(singleCyclePayable, offset), offset === 0);
       }
-      return offset === 0 ? 'Current Month' : `Previous Month ${offset}`;
+      const postLabel = formatShortMY(shiftBackMonths(previousMonthStr, offset));
+      const preLabel = formatShortMY(shiftBackMonths(currentMonthStr, offset));
+      return offset === 0
+        ? `Current Month (${postLabel} / ${preLabel})`
+        : `Previous Month ${offset} (${postLabel} / ${preLabel})`;
     };
 
     const h1: (string | number)[] = ['Student Name', 'Phone No', 'Room No', 'Old Standing'];
